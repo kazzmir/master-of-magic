@@ -2088,7 +2088,12 @@ func (model *GameModel) StartPlayerTurn(player *playerlib.Player) {
         player.IncreaseCastingSkillProgress(manaSpent)
 
         if spellCost <= player.CastingSpellProgress {
-            model.doCastSpell(player, player.CastingSpell)
+            var eventGroup EventGroup
+            model.doCastSpell(player, player.CastingSpell, &eventGroup)
+            select {
+                case model.Events <- &eventGroup:
+                default:
+            }
             player.CastingSpell = spellbook.Spell{}
             player.CastingSpellProgress = 0
         }

@@ -96,7 +96,7 @@ type FizzleReason struct {
 
 // maybe have an EventGroup that can have more events added to it, and those events
 // will always get processed before other events after the group
-func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Spell) {
+func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Spell, eventGroup *EventGroup) {
     // FIXME: if the player is AI then invoke some callback that the AI will use to select targets instead of using the GameEventSelectLocationForSpell
 
     fizzled, reason := model.checkInstantFizzleForCastSpell(player, spell)
@@ -129,47 +129,47 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
              "Great Drake", "Hell Hounds", "Hydra", "Death Knights",
              "Demon Lord", "Ghouls", "Night Stalker", "Shadow Demons",
              "Skeletons", "Wraiths":
-            model.doSummonUnit(player, units.GetUnitByName(spell.Name))
+            model.doSummonUnit(player, units.GetUnitByName(spell.Name), eventGroup)
         case "Floating Island":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 model.doCastFloatingIsland(yield, player, game, tileX, tileY)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEmptyWater, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEmptyWater, SelectedFunc: selected})
         case "Summon Hero":
-            model.doSummonHero(player, false)
+            model.doSummonHero(player, false, eventGroup)
         case "Summon Champion":
-            model.doSummonHero(player, true)
+            model.doSummonHero(player, true, eventGroup)
         case "Incarnation":
-            model.doIncarnation(player)
+            model.doIncarnation(player, eventGroup)
 
         /*
             UNIT ENCHANTMENTS
         */
         case "Bless":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentBless)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentBless, eventGroup)
         case "Heroism":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHeroism)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHeroism, eventGroup)
         case "Giant Strength":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentGiantStrength)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentGiantStrength, eventGroup)
         case "Lionheart":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentLionHeart)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentLionHeart, eventGroup)
         case "Immolation":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentImmolation)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentImmolation, eventGroup)
         case "Resist Elements":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentResistElements)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentResistElements, eventGroup)
         case "Resist Magic":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentResistMagic)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentResistMagic, eventGroup)
         case "Elemental Armor":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentElementalArmor)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentElementalArmor, eventGroup)
         case "Righteousness":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentRighteousness)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentRighteousness, eventGroup)
         case "Cloak of Fear":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentCloakOfFear)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentCloakOfFear, eventGroup)
         case "True Sight":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentTrueSight)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentTrueSight, eventGroup)
         case "Flight":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentFlight)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentFlight, eventGroup)
         case "Chaos Channels":
             choices := []data.UnitEnchantment{
                 data.UnitEnchantmentChaosChannelsDemonSkin,
@@ -181,13 +181,13 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
             before := func (unit units.StackUnit) bool {
                 if unit.GetRace() == data.RaceFantastic {
-                    model.Events <- &GameEventNotice{Message: "That unit cannot be targeted"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "That unit cannot be targeted"})
                     return false
                 }
 
                 for _, enchantment := range choices {
                     if unit.HasEnchantment(enchantment) {
-                        model.Events <- &GameEventNotice{Message: "That unit cannot be targeted"}
+                        eventGroup.AddEvent(&GameEventNotice{Message: "That unit cannot be targeted"})
                         return false
                     }
                 }
@@ -200,64 +200,64 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 return true
             }
 
-            model.doCastOnUnit(player, spell, choice.CastAnimationIndex(), before, after)
+            model.doCastOnUnit(player, spell, choice.CastAnimationIndex(), before, after, eventGroup)
         case "Endurance":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentEndurance)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentEndurance, eventGroup)
         case "Holy Armor":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyArmor)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyArmor, eventGroup)
         case "Holy Weapon":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyWeapon)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyWeapon, eventGroup)
         case "Invulnerability":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentInvulnerability)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentInvulnerability, eventGroup)
         case "Planar Travel":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentPlanarTravel)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentPlanarTravel, eventGroup)
         case "Iron Skin":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentIronSkin)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentIronSkin, eventGroup)
         case "Path Finding":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentPathFinding)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentPathFinding, eventGroup)
         case "Regeneration":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentRegeneration)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentRegeneration, eventGroup)
         case "Stone Skin":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentStoneSkin)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentStoneSkin, eventGroup)
         case "Water Walking":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWaterWalking)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWaterWalking, eventGroup)
         case "Guardian Wind":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentGuardianWind)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentGuardianWind, eventGroup)
         // "Invisiblity" is a typo in the game in spelldat.lbx
         case "Invisiblity":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentInvisibility)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentInvisibility, eventGroup)
         case "Magic Immunity":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentMagicImmunity)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentMagicImmunity, eventGroup)
         case "Spell Lock":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentSpellLock)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentSpellLock, eventGroup)
         case "Wind Walking":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWindWalking)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWindWalking, eventGroup)
         case "Eldritch Weapon":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentEldritchWeapon)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentEldritchWeapon, eventGroup)
         case "Flame Blade":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentFlameBlade)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentFlameBlade, eventGroup)
         case "Black Channels":
             after := func (unit units.StackUnit) bool {
                 unit.SetUndead()
                 return true
             }
-            model.doCastUnitEnchantmentFull(player, spell, data.UnitEnchantmentBlackChannels, noUnitEnchantmentCallback, after)
+            model.doCastUnitEnchantmentFull(player, spell, data.UnitEnchantmentBlackChannels, noUnitEnchantmentCallback, after, eventGroup)
         case "Wraith Form":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWraithForm)
+            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentWraithForm, eventGroup)
         case "Lycanthropy":
             before := func (unit units.StackUnit) bool {
                 if unit.GetRace() == data.RaceFantastic {
-                    model.Events <- &GameEventNotice{Message: "Summoned units may not have cast Lycanthropy on them"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "Summoned units may not have cast Lycanthropy on them"})
                     return false
                 }
 
                 if unit.GetRace() == data.RaceHero {
-                    model.Events <- &GameEventNotice{Message: "Heroes units may not have cast Lycanthropy on them"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "Heroes units may not have cast Lycanthropy on them"})
                     return false
                 }
 
                 if unit.IsUndead() || unit.HasEnchantment(data.UnitEnchantmentBlackChannels) || unit.HasEnchantment(data.UnitEnchantmentChaosChannelsDemonSkin) || unit.HasEnchantment(data.UnitEnchantmentChaosChannelsDemonWings) || unit.HasEnchantment(data.UnitEnchantmentChaosChannelsFireBreath) {
-                    model.Events <- &GameEventNotice{Message: "Chaos channeled and Undead units may not have cast Lycanthropy on them"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "Chaos channeled and Undead units may not have cast Lycanthropy on them"})
                     return false
                 }
                return true
@@ -271,22 +271,22 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastOnUnit(player, spell, 4, before, after)
+            model.doCastOnUnit(player, spell, 4, before, after, eventGroup)
 
         case "Spell Ward":
-            model.doCastSpellWard(player, spell)
+            model.doCastSpellWard(player, spell, eventGroup)
         case "Flying Fortress":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentFlyingFortress)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentFlyingFortress, eventGroup)
         case "Earth Gate":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentEarthGate)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentEarthGate, eventGroup)
         case "Astral Gate":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentAstralGate)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentAstralGate, eventGroup)
         case "Heavenly Light":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentHeavenlyLight)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentHeavenlyLight, eventGroup)
         case "Cloud of Shadow":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentCloudOfShadow)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentCloudOfShadow, eventGroup)
         case "Prosperity":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentProsperity)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentProsperity, eventGroup)
         case "Consecration":
             after := func (city *citylib.City) bool {
                 // Remove all the city curses from the targeted city on cast (https://masterofmagic.fandom.com/wiki/Consecration)
@@ -300,28 +300,28 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 )
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentConsecration, noCityCallback, after)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentConsecration, noCityCallback, after, eventGroup)
         case "Inspirations":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentInspirations)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentInspirations, eventGroup)
         case "Gaia's Blessing":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentGaiasBlessing)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentGaiasBlessing, eventGroup)
         case "Nature's Eye":
             after := func (city *citylib.City) bool {
                 player.UpdateFogVisibility()
                 model.discoverWizards()
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentNaturesEye, noCityCallback, after)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentNaturesEye, noCityCallback, after, eventGroup)
         case "Dark Rituals":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentDarkRituals)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentDarkRituals, eventGroup)
         case "Stream of Life":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentStreamOfLife)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentStreamOfLife, eventGroup)
         case "Altar of Battle":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentAltarOfBattle)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentAltarOfBattle, eventGroup)
         case "Wall of Fire":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentWallOfFire)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentWallOfFire, eventGroup)
         case "Wall of Darkness":
-            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentWallOfDarkness)
+            model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentWallOfDarkness, eventGroup)
 
         /*
             TOWN CURSES
@@ -334,7 +334,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentChaosRift, before, noCityCallback)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentChaosRift, before, noCityCallback, eventGroup)
         case "Cursed Lands":
             before := func (city *citylib.City) bool {
                 if city.CheckDispel(spell) {
@@ -343,7 +343,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentCursedLands, before, noCityCallback)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentCursedLands, before, noCityCallback, eventGroup)
         case "Famine":
             before := func (city *citylib.City) bool {
                 if city.CheckDispel(spell) {
@@ -352,7 +352,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentFamine, before, noCityCallback)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentFamine, before, noCityCallback, eventGroup)
         case "Pestilence":
             before := func (city *citylib.City) bool {
                 if city.CheckDispel(spell) {
@@ -361,7 +361,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentPestilence, before, noCityCallback)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentPestilence, before, noCityCallback, eventGroup)
         case "Evil Presence":
             before := func (city *citylib.City) bool {
                 if city.CheckDispel(spell) {
@@ -370,60 +370,60 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentEvilPresence, before, noCityCallback)
+            model.doCastCityEnchantmentFull(spell, player, LocationTypeEnemyCity, data.CityEnchantmentEvilPresence, before, noCityCallback, eventGroup)
 
 
         /*
             GLOBAL ENCHANTMENTS
         */
         case "Aura of Majesty":
-            model.castGlobalEnchantment(data.EnchantmentAuraOfMajesty, player)
+            model.castGlobalEnchantment(data.EnchantmentAuraOfMajesty, player, eventGroup)
         case "Time Stop":
-            model.castGlobalEnchantment(data.EnchantmentTimeStop, player)
+            model.castGlobalEnchantment(data.EnchantmentTimeStop, player, eventGroup)
         case "Zombie Mastery":
-            model.castGlobalEnchantment(data.EnchantmentZombieMastery, player)
+            model.castGlobalEnchantment(data.EnchantmentZombieMastery, player, eventGroup)
         case "Evil Omens":
-            model.castGlobalEnchantment(data.EnchantmentEvilOmens, player)
+            model.castGlobalEnchantment(data.EnchantmentEvilOmens, player, eventGroup)
         case "Meteor Storm":
-            model.castGlobalEnchantment(data.EnchantmentMeteorStorm, player)
+            model.castGlobalEnchantment(data.EnchantmentMeteorStorm, player, eventGroup)
         case "Doom Mastery":
-            model.castGlobalEnchantment(data.EnchantmentDoomMastery, player)
+            model.castGlobalEnchantment(data.EnchantmentDoomMastery, player, eventGroup)
         case "Chaos Surge":
-            model.castGlobalEnchantment(data.EnchantmentChaosSurge, player)
+            model.castGlobalEnchantment(data.EnchantmentChaosSurge, player, eventGroup)
         case "Wind Mastery":
-            model.castGlobalEnchantment(data.EnchantmentWindMastery, player)
+            model.castGlobalEnchantment(data.EnchantmentWindMastery, player, eventGroup)
         case "Suppress Magic":
-            model.castGlobalEnchantment(data.EnchantmentSuppressMagic, player)
+            model.castGlobalEnchantment(data.EnchantmentSuppressMagic, player, eventGroup)
         case "Nature's Wrath":
-            model.castGlobalEnchantment(data.EnchantmentNaturesWrath, player)
+            model.castGlobalEnchantment(data.EnchantmentNaturesWrath, player, eventGroup)
         case "Charm of Life":
-            model.castGlobalEnchantment(data.EnchantmentCharmOfLife, player)
+            model.castGlobalEnchantment(data.EnchantmentCharmOfLife, player, eventGroup)
         case "Holy Arms":
-            model.castGlobalEnchantment(data.EnchantmentHolyArms, player)
+            model.castGlobalEnchantment(data.EnchantmentHolyArms, player, eventGroup)
         case "Planar Seal":
-            model.castGlobalEnchantment(data.EnchantmentPlanarSeal, player)
+            model.castGlobalEnchantment(data.EnchantmentPlanarSeal, player, eventGroup)
         case "Herb Mastery":
-            model.castGlobalEnchantment(data.EnchantmentHerbMastery, player)
+            model.castGlobalEnchantment(data.EnchantmentHerbMastery, player, eventGroup)
         case "Awareness":
-            model.castGlobalEnchantment(data.EnchantmentAwareness, player)
+            model.castGlobalEnchantment(data.EnchantmentAwareness, player, eventGroup)
         case "Nature Awareness":
-            model.castGlobalEnchantment(data.EnchantmentNatureAwareness, player)
+            model.castGlobalEnchantment(data.EnchantmentNatureAwareness, player, eventGroup)
         case "Crusade":
-            model.castGlobalEnchantment(data.EnchantmentCrusade, player)
+            model.castGlobalEnchantment(data.EnchantmentCrusade, player, eventGroup)
         case "Just Cause":
-            model.castGlobalEnchantment(data.EnchantmentJustCause, player)
+            model.castGlobalEnchantment(data.EnchantmentJustCause, player, eventGroup)
         case "Life Force":
-            model.castGlobalEnchantment(data.EnchantmentLifeForce, player)
+            model.castGlobalEnchantment(data.EnchantmentLifeForce, player, eventGroup)
         case "Tranquility":
-            model.castGlobalEnchantment(data.EnchantmentTranquility, player)
+            model.castGlobalEnchantment(data.EnchantmentTranquility, player, eventGroup)
         case "Armageddon":
-            model.castGlobalEnchantment(data.EnchantmentArmageddon, player)
+            model.castGlobalEnchantment(data.EnchantmentArmageddon, player, eventGroup)
         case "Great Wasting":
-            model.castGlobalEnchantment(data.EnchantmentGreatWasting, player)
+            model.castGlobalEnchantment(data.EnchantmentGreatWasting, player, eventGroup)
         case "Detect Magic":
-            model.castGlobalEnchantment(data.EnchantmentDetectMagic, player)
+            model.castGlobalEnchantment(data.EnchantmentDetectMagic, player, eventGroup)
         case "Eternal Night":
-            model.castGlobalEnchantment(data.EnchantmentEternalNight, player)
+            model.castGlobalEnchantment(data.EnchantmentEternalNight, player, eventGroup)
 
         /*
             INSTANT SPELLS
@@ -434,10 +434,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             // condition, so queue an event rather than run the victory screens directly -
             // this function does not have a yield to drive them (and it can be invoked
             // from the non-yielding per-turn casting-progress code path).
-            select {
-                case model.Events <- &GameEventSpellOfMasteryComplete{Player: player}:
-                default:
-            }
+            eventGroup.AddEvent(&GameEventSpellOfMasteryComplete{Player: player})
         case "Spell of Return":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 city := player.FindCity(tileX, tileY, game.Model.Plane)
@@ -457,7 +454,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selected})
 
         case "Plane Shift":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
@@ -474,10 +471,10 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected})
 
         case "Subversion":
-            model.Events <- &GameEventSubversion{Player: player, Spell: spell}
+            eventGroup.AddEvent(&GameEventSubversion{Player: player, Spell: spell})
 
         case "Death Wish":
             after := func() {
@@ -517,7 +514,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventCastGlobalEnchantment{Player: player, Enchantment: data.DeathWish, After: after}
+            eventGroup.AddEvent(&GameEventCastGlobalEnchantment{Player: player, Enchantment: data.DeathWish, After: after})
 
         case "Black Wind":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
@@ -544,7 +541,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
 
         case "Stasis":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
@@ -573,9 +570,9 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
         case "Spell Binding":
-            model.Events <- &GameEventSpellBinding{Player: player, Spell: spell}
+            eventGroup.AddEvent(&GameEventSpellBinding{Player: player, Spell: spell})
 
         case "Great Unsummoning":
             after := func(){
@@ -612,7 +609,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 model.RefreshUI()
             }
 
-            model.Events <- &GameEventCastGlobalEnchantment{Player: player, Enchantment: data.GreatUnsummoning, After: after}
+            eventGroup.AddEvent(&GameEventCastGlobalEnchantment{Player: player, Enchantment: data.GreatUnsummoning, After: after})
 
         case "Nature's Cures":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
@@ -624,18 +621,18 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected})
 
         case "Resurrection":
             heroes := player.GetDeadHeroes()
             if len(heroes) == 0 {
-                model.Events <- &GameEventNotice{Message: "No dead heroes to resurrect"}
+                eventGroup.AddEvent(&GameEventNotice{Message: "No dead heroes to resurrect"})
             } else if player.FreeHeroSlots() == 0 {
-                model.Events <- &GameEventNotice{Message: "No free hero slots to resurrect hero"}
+                eventGroup.AddEvent(&GameEventNotice{Message: "No free hero slots to resurrect hero"})
             } else {
                 // show selection box for all dead heroes
 
-                model.Events <- &GameEventResurrectHero{Player: player, Heroes: heroes, Spell: spell}
+                eventGroup.AddEvent(&GameEventResurrectHero{Player: player, Heroes: heroes, Spell: spell})
             }
 
         case "Earthquake":
@@ -653,7 +650,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 yield()
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected})
 
         case "Ice Storm":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
@@ -679,7 +676,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 yield()
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
         case "Fire Storm":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 city, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
@@ -702,21 +699,21 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 yield()
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
 
         case "Disjunction", "Disjunction True":
-            model.Events <- &GameEventDisjunctionUI{Player: player, Spell: spell}
+            eventGroup.AddEvent(&GameEventDisjunctionUI{Player: player, Spell: spell})
 
         case "Create Artifact", "Enchant Item":
-            model.Events <- &GameEventSummonArtifact{Player: player}
-            model.Events <- &GameEventVault{CreatedArtifact: player.CreateArtifact, Player: player}
+            eventGroup.AddEvent(&GameEventSummonArtifact{Player: player})
+            eventGroup.AddEvent(&GameEventVault{CreatedArtifact: player.CreateArtifact, Player: player})
             player.CreateArtifact = nil
         case "Earth Lore":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 game.doCastEarthLore(yield, tileX, tileY, player, spell.Sound)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: selected})
         case "Call the Void":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 chosenCity, owner := game.Model.FindCity(tileX, tileY, game.Model.Plane)
@@ -731,19 +728,19 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 game.Model.doCallTheVoid(chosenCity, owner)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected})
         case "Change Terrain":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 game.doCastChangeTerrain(yield, tileX, tileY)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeChangeTerrain, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeChangeTerrain, SelectedFunc: selected})
         case "Cruel Unminding":
-            model.doCastCruelUnminding(player, spell)
+            model.doCastCruelUnminding(player, spell, eventGroup)
         case "Drain Power":
-            model.doCastDrainPower(player, spell)
+            model.doCastDrainPower(player, spell, eventGroup)
         case "Transmute":
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeTransmute, SelectedFunc: doCastTransmute}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeTransmute, SelectedFunc: doCastTransmute})
         case "Raise Volcano":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
@@ -756,11 +753,11 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 game.doCastRaiseVolcano(yield, tileX, tileY, player)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeRaiseVolcano, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeRaiseVolcano, SelectedFunc: selected})
         case "Spell Blast":
-            model.doCastSpellBlast(player)
+            model.doCastSpellBlast(player, eventGroup)
         case "Enchant Road":
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: doCastEnchantRoad}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: doCastEnchantRoad})
         case "Corruption":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
@@ -773,26 +770,26 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 game.doCastCorruption(yield, tileX, tileY)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected})
         case "Warp Node":
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 game.doCastWarpNode(yield, tileX, tileY, player, spell.Sound)
             }
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyMeldedNode, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyMeldedNode, SelectedFunc: selected})
         case "Disenchant Area":
 
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 game.doDisenchantArea(yield, player, spell, false, tileX, tileY)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected})
         case "Disenchant True":
 
             selected := func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int){
                 game.doDisenchantArea(yield, player, spell, true, tileX, tileY)
             }
 
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected})
         case "Wall of Stone":
             after := func (city *citylib.City) bool {
                 if city.ProducingBuilding == building.BuildingCityWalls {
@@ -800,7 +797,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingCityWalls, "This city already has a Wall of Stone", after)
+            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingCityWalls, "This city already has a Wall of Stone", after, eventGroup)
         case "Summoning Circle":
             after := func(chosenCity *citylib.City) bool {
                 for _, city := range player.Cities {
@@ -811,7 +808,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
                 return true
             }
-            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingSummoningCircle, "Your summoning circle is already in this city", after)
+            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingSummoningCircle, "Your summoning circle is already in this city", after, eventGroup)
         case "Move Fortress":
             after := func(chosenCity *citylib.City) bool {
                 player.Wizard.Race = chosenCity.Race
@@ -832,7 +829,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
                 return true
             }
-            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingFortress, "Your fortress is already in this city", after)
+            model.doCastNewCityBuilding(spell, player, LocationTypeFriendlyCity, building.BuildingFortress, "Your fortress is already in this city", after, eventGroup)
         case "Word of Recall":
             before := func (unit units.StackUnit) bool {
                 summonCity := player.FindSummoningCity()
@@ -841,12 +838,12 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
 
                 if unit.GetX() == summonCity.X && unit.GetY() == summonCity.Y {
-                    model.Events <- &GameEventNotice{Message: "Your unit is already in this city"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "Your unit is already in this city"})
                     return false
                 }
 
                 if unit.GetPlane() != summonCity.Plane && model.IsGlobalEnchantmentActive(data.EnchantmentPlanarSeal) {
-                    model.Events <- &GameEventNotice{Message: "Your unit cannot planar travel to this location"}
+                    eventGroup.AddEvent(&GameEventNotice{Message: "Your unit cannot planar travel to this location"})
                     return false
                 }
 
@@ -857,18 +854,18 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
                 return true
             }
-            model.doCastOnUnit(player, spell, 1, before, after)
+            model.doCastOnUnit(player, spell, 1, before, after, eventGroup)
 
         default:
             log.Printf("Warning: casting unhandled spell '%v'", spell.Name)
     }
 }
 
-func (model *GameModel) castGlobalEnchantment(enchantment data.Enchantment, player *playerlib.Player) {
+func (model *GameModel) castGlobalEnchantment(enchantment data.Enchantment, player *playerlib.Player, eventGroup *EventGroup) {
     if !player.GlobalEnchantments.Contains(enchantment) {
-        model.Events <- &GameEventCastGlobalEnchantment{Player: player, Enchantment: enchantment, After: func(){
+        eventGroup.AddEvent(&GameEventCastGlobalEnchantment{Player: player, Enchantment: enchantment, After: func(){
             model.ApplyGlobalEnchantment(enchantment, player)
-        }}
+        }})
         player.GlobalEnchantments.Insert(enchantment)
         model.RefreshUI()
     }
@@ -1483,7 +1480,7 @@ func (model *GameModel) checkInstantFizzleForCastSpell(player *playerlib.Player,
     return false, FizzleReason{}
 }
 
-func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellbook.Spell) {
+func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellbook.Spell, eventGroup *EventGroup) {
     wards := []data.CityEnchantment{
         data.CityEnchantmentLifeWard, data.CityEnchantmentSorceryWard,
         data.CityEnchantmentNatureWard, data.CityEnchantmentDeathWard,
@@ -1543,7 +1540,7 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
         }
     }
 
-    model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selectCity}
+    eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selectCity})
 }
 
 func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int) {
@@ -1607,7 +1604,7 @@ func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.
     }
 }
 
-func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.Spell, animationIndex int, before UnitEnchantmentCallback, after UnitEnchantmentCallback) {
+func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.Spell, animationIndex int, before UnitEnchantmentCallback, after UnitEnchantmentCallback, eventGroup *EventGroup) {
     // AI unit-enchantment casts carry a pre-chosen target. Apply before/after
     // here so Lycanthropy, Chaos Channels, Black Channels, etc. still run,
     // instead of opening the human tile picker.
@@ -1636,12 +1633,12 @@ func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.S
 
         // player didn't select a unit, let them pick a different stack
         if unit == nil {
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected})
             return
         }
 
         if !before(unit) {
-            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected}
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected})
             return
         }
 
@@ -1652,13 +1649,13 @@ func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.S
         model.RefreshUI()
     }
 
-    model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected}
+    eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyUnit, SelectedFunc: selected})
 }
 
-func (model *GameModel) doCastUnitEnchantmentFull(player *playerlib.Player, spell spellbook.Spell, enchantment data.UnitEnchantment, customBefore UnitEnchantmentCallback, customAfter UnitEnchantmentCallback) {
+func (model *GameModel) doCastUnitEnchantmentFull(player *playerlib.Player, spell spellbook.Spell, enchantment data.UnitEnchantment, customBefore UnitEnchantmentCallback, customAfter UnitEnchantmentCallback, eventGroup *EventGroup) {
     before := func (unit units.StackUnit) bool {
         if unit.HasEnchantment(enchantment) {
-            model.Events <- &GameEventNotice{Message: fmt.Sprintf("That unit already has %v cast on it", spell.Name)}
+            eventGroup.AddEvent(&GameEventNotice{Message: fmt.Sprintf("That unit already has %v cast on it", spell.Name)})
             return false
         }
 
@@ -1671,11 +1668,11 @@ func (model *GameModel) doCastUnitEnchantmentFull(player *playerlib.Player, spel
         return customAfter(unit)
     }
 
-    model.doCastOnUnit(player, spell, enchantment.CastAnimationIndex(), before, after)
+    model.doCastOnUnit(player, spell, enchantment.CastAnimationIndex(), before, after, eventGroup)
 }
 
-func (model *GameModel) doCastUnitEnchantment(player *playerlib.Player, spell spellbook.Spell, enchantment data.UnitEnchantment) {
-   model.doCastUnitEnchantmentFull(player, spell, enchantment, noUnitEnchantmentCallback, noUnitEnchantmentCallback)
+func (model *GameModel) doCastUnitEnchantment(player *playerlib.Player, spell spellbook.Spell, enchantment data.UnitEnchantment, eventGroup *EventGroup) {
+   model.doCastUnitEnchantmentFull(player, spell, enchantment, noUnitEnchantmentCallback, noUnitEnchantmentCallback, eventGroup)
 }
 
 func (game *Game) doSelectUnit(yield coroutine.YieldFunc, player *playerlib.Player, stack *playerlib.UnitStack) units.StackUnit {
@@ -1730,7 +1727,7 @@ func (game *Game) doSelectUnit(yield coroutine.YieldFunc, player *playerlib.Play
     return chosen
 }
 
-func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool) {
+func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, eventGroup *EventGroup) {
     var choices []*herolib.Hero
     for _, hero := range player.HeroPool {
         // torin is not summonable through this method
@@ -1748,10 +1745,7 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool) {
             Female: hero.IsFemale(),
         }
 
-        select {
-            case model.Events <- &summonEvent:
-            default:
-        }
+        eventGroup.AddEvent(&summonEvent)
 
         event := GameEventHireHero{
             Hero: hero,
@@ -1759,16 +1753,13 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool) {
             Cost: 0,
         }
 
-        select {
-            case model.Events <- &event:
-            default:
-        }
+        eventGroup.AddEvent(&event)
 
         model.RefreshUI()
     }
 }
 
-func (model *GameModel) doIncarnation(player *playerlib.Player) {
+func (model *GameModel) doIncarnation(player *playerlib.Player, eventGroup *EventGroup) {
     for _, hero := range player.HeroPool {
         if hero.HeroType == herolib.HeroTorin && hero.Status != herolib.StatusEmployed {
             event := GameEventHireHero{
@@ -1777,19 +1768,13 @@ func (model *GameModel) doIncarnation(player *playerlib.Player) {
                 Cost: 0,
             }
 
-            select {
-                case model.Events <- &event:
-                default:
-            }
+            eventGroup.AddEvent(&event)
         }
     }
 }
 
-func (model *GameModel) doSummonUnit(player *playerlib.Player, unit units.Unit) {
-    select {
-        case model.Events <- &GameEventSummonUnit{Player: player, Unit: unit}:
-        default:
-    }
+func (model *GameModel) doSummonUnit(player *playerlib.Player, unit units.Unit, eventGroup *EventGroup) {
+    eventGroup.AddEvent(&GameEventSummonUnit{Player: player, Unit: unit})
 
     summonCity := player.FindSummoningCity()
     if summonCity != nil {
@@ -2247,7 +2232,7 @@ func (game *Game) doAddCityEnchantment(yield coroutine.YieldFunc, chosenCity *ci
     game.RefreshUI()
 }
 
-func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment, before CityCallback, after CityCallback) {
+func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment, before CityCallback, after CityCallback, eventGroup *EventGroup) {
     var selected func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int)
     selected = func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int) {
         // FIXME: Show this only for enemies if detect magic is active and the city is known to the human player
@@ -2272,10 +2257,10 @@ func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player 
         after(chosenCity)
     }
 
-    model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected}
+    eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected})
 }
 
-func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, newBuilding building.Building, errorMessage string, after CityCallback) {
+func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, newBuilding building.Building, errorMessage string, after CityCallback, eventGroup *EventGroup) {
     var selected func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int)
     selected = func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int) {
         // FIXME: Show this only for enemies if detect magic is active and the city is known to the human player
@@ -2307,11 +2292,11 @@ func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *pla
         after(chosenCity)
     }
 
-    model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected}
+    eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected})
 }
 
-func (model *GameModel) doCastCityEnchantment(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment) {
-    model.doCastCityEnchantmentFull(spell, player, locationType, enchantment, noCityCallback, noCityCallback)
+func (model *GameModel) doCastCityEnchantment(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment, eventGroup *EventGroup) {
+    model.doCastCityEnchantmentFull(spell, player, locationType, enchantment, noCityCallback, noCityCallback, eventGroup)
 }
 
 type UpdateMapFunction func (tileX int, tileY int, animationFrame int)
@@ -2476,7 +2461,7 @@ func (game *Game) doCastCorruption(yield coroutine.YieldFunc, tileX int, tileY i
     game.RefreshUI()
 }
 
-func (model *GameModel) doCastSpellBlast(player *playerlib.Player) {
+func (model *GameModel) doCastSpellBlast(player *playerlib.Player, eventGroup *EventGroup) {
     onTargetSelectCallback := func(targetPlayer *playerlib.Player) bool {
         if targetPlayer.Defeated || targetPlayer.Banished || !targetPlayer.CastingSpell.Valid() || targetPlayer.CastingSpellProgress > player.Mana {
             return false
@@ -2491,10 +2476,10 @@ func (model *GameModel) doCastSpellBlast(player *playerlib.Player) {
         Selected: onTargetSelectCallback,
     }
 
-    model.Events <- &event
+    eventGroup.AddEvent(&event)
 }
 
-func (model *GameModel) doCastCruelUnminding(player *playerlib.Player, spell spellbook.Spell) {
+func (model *GameModel) doCastCruelUnminding(player *playerlib.Player, spell spellbook.Spell, eventGroup *EventGroup) {
     onTargetSelectCallback := func(targetPlayer *playerlib.Player) (bool, string) {
         if targetPlayer.Defeated || targetPlayer.Banished {
             return false, ""
@@ -2516,10 +2501,10 @@ func (model *GameModel) doCastCruelUnminding(player *playerlib.Player, spell spe
         Selected: onTargetSelectCallback,
     }
 
-    model.Events <- event
+    eventGroup.AddEvent(event)
 }
 
-func (model *GameModel) doCastDrainPower(player *playerlib.Player, spell spellbook.Spell) {
+func (model *GameModel) doCastDrainPower(player *playerlib.Player, spell spellbook.Spell, eventGroup *EventGroup) {
     onTargetSelectCallback := func(targetPlayer *playerlib.Player) (bool, string) {
         if targetPlayer.Defeated || targetPlayer.Banished {
             return false, ""
@@ -2537,7 +2522,7 @@ func (model *GameModel) doCastDrainPower(player *playerlib.Player, spell spellbo
         Selected: onTargetSelectCallback,
     }
 
-    model.Events <- event
+    eventGroup.AddEvent(event)
 }
 
 func (game *Game) doCastWarpNode(yield coroutine.YieldFunc, tileX int, tileY int, caster *playerlib.Player, soundIndex int) {

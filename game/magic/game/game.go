@@ -2327,12 +2327,14 @@ func (game *Game) handleRunUI(yield coroutine.YieldFunc, runUI *GameEventRunUI) 
     }
 }
 
-func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastEvent GameEvent) {
+func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastEvent GameEvent, eventGroup *EventGroup) {
     switch event.(type) {
         case *EventGroup:
             group := event.(*EventGroup)
-            for _, subEvent := range group.Events {
-                game.processEvent(yield, subEvent, lastEvent)
+            // use this style for loop because new events may be added to the group while processing it
+            for i := 0; i < len(group.Events); i++ {
+                subEvent := group.Events[i]
+                game.processEvent(yield, subEvent, lastEvent, group)
                 lastEvent = subEvent
             }
 
@@ -2574,7 +2576,7 @@ func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastE
         case *GameEventCastSpell:
             castSpell := event.(*GameEventCastSpell)
             // in cast.go
-            game.Model.doCastSpell(castSpell.Player, castSpell.Spell)
+            game.Model.doCastSpell(castSpell.Player, castSpell.Spell, eventGroup)
         case *GameEventTreasure:
             treasure := event.(*GameEventTreasure)
             if treasure.Player.IsHuman() {
@@ -2650,7 +2652,15 @@ func (game *Game) ProcessEvents(yield coroutine.YieldFunc) {
     for {
         select {
             case event := <-game.Events:
-                game.processEvent(yield, event, lastEvent)
+                switch event.(type) {
+                    case *EventGroup:
+                        eventGroup := event.(*EventGroup)
+                        game.processEvent(yield, eventGroup, lastEvent, eventGroup)
+                    default:
+                        var group EventGroup
+                        group.AddEvent(event)
+                        game.processEvent(yield, &group, lastEvent, &group)
+                }
                 lastEvent = event
             default:
                 return
@@ -4919,7 +4929,12 @@ func (game *Game) ShowSpellBookCastUI(yield coroutine.YieldFunc, player *playerl
                 player.Mana -= castingCost
                 player.RemainingCastingSkill -= castingCost
 
-                game.Model.doCastSpell(player, spell)
+                var eventGroup EventGroup
+                game.Model.doCastSpell(player, spell, &eventGroup)
+                select {
+                    case game.Events <- &eventGroup:
+                    default:
+                }
             } else {
                 player.CastingSpell = spell
             }
