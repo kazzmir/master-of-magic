@@ -126,6 +126,30 @@ func initializePlayer(model *game.GameModel, wizard setup.WizardCustom, isHuman 
     return player
 }
 
+func processEvent(event game.GameEvent, eventGroup *game.EventGroup, model *game.GameModel) {
+    switch event := event.(type) {
+        case *game.EventGroup:
+            for i := 0; i < len(event.Events); i++ {
+                processEvent(event.Events[i], event, model)
+            }
+        case *game.GameEventDiscoverWizards:
+            model.DiscoverVisibleWizards()
+        default:
+            log.Printf("Unhandled event: %T", event)
+    }
+}
+
+func processEvents(model *game.GameModel) error {
+    for {
+        select {
+            case event := <-model.Events:
+                processEvent(event, nil, model)
+            default:
+                return nil
+        }
+    }
+}
+
 func RunAutoGame() error {
     settings := setup.NewGameSettings{
         Opponents: 3,
@@ -189,7 +213,9 @@ func RunAutoGame() error {
     gameModel.Plane = data.PlaneArcanus
     gameModel.StartPlayerTurn(gameModel.Players[gameModel.CurrentPlayer])
 
-    for range 100 {
+    maxTurns := 2000
+
+    for range maxTurns {
 
         log.Printf("Turn %d", gameModel.TurnNumber)
 
@@ -197,7 +223,7 @@ func RunAutoGame() error {
             out := player.AIBehavior.Update(player, gameModel)
             gameModel.ApplyAIDecisions(player, out)
 
-            gameModel.DoNextTurn()
+            processEvents(gameModel)
 
             for _, stack := range slices.Clone(player.Stacks) {
                 // stop moving once any unit in the stack has no moves left
