@@ -132,6 +132,28 @@ func processEvent(event game.GameEvent, eventGroup *game.EventGroup, model *game
             for i := 0; i < len(event.Events); i++ {
                 processEvent(event.Events[i], event, model)
             }
+        case *game.GameEventRefreshUI: //nothing
+        case *game.GameEventHireMercenaries:
+            player := event.Player
+            if player.AIBehavior != nil {
+                player.AIBehavior.HandleHireMercenaries(player, event.Units, event.Cost)
+            }
+        case *game.GameEventHireHero:
+            player := event.Player
+            if player.AIBehavior != nil {
+                player.AIBehavior.HandleHireHero(player, event.Hero, 0, true, data.PlanePoint{})
+            }
+        case *game.GameEventMerchant:
+            player := event.Player
+            if player.AIBehavior != nil {
+                player.AIBehavior.HandleMerchantItem(event.Player, event.Artifact, event.Cost)
+            }
+        case *game.GameEventSummonUnit: // nothing
+        case *game.GameEventShowRandomEvent: // nothing
+        case *game.GameEventNewOutpost: // nothing
+        case *game.GameEventTreasure:
+            // FIXME
+            // game.ApplyTreasure(yield, treasure.Player, treasure.Treasure)
         case *game.GameEventDiscoverWizards:
             model.DiscoverVisibleWizards()
         default:
