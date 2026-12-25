@@ -216,7 +216,7 @@ func RunAutoGame() error {
 
     gameSettings := settingslib.MakeSettings(lbxCache)
 
-    gameModel := game.MakeGameModel(terrainData, settings, gameSettings, data.PlaneArcanus, events, heroNames, allSpells, game.CreateArtifactPool(lbxCache), buildingInfo, lbxCache)
+    gameModel := game.MakeGameModel(terrainData, settings, gameSettings, data.PlaneArcanus, events, heroNames, allSpells, game.CreateArtifactPool(lbxCache), buildingInfo, game.MakeLbxDataProvider(lbxCache))
     gameModel.AIMode = ai.AIEnemy2
 
     arcanusCityArea := gameModel.MakeCityValidArea(data.PlaneArcanus)

@@ -1893,6 +1893,18 @@ func (city *City) GetSightRange() int {
     return 2
 }
 
+type CityNamesData interface {
+    ReadCityNames() ([]string, error)
+}
+
+type LbxCityNamesProvider struct {
+    Cache *lbx.LbxCache
+}
+
+func (provider *LbxCityNamesProvider) ReadCityNames() ([]string, error) {
+    return ReadCityNames(provider.Cache)
+}
+
 func ReadCityNames(cache *lbx.LbxCache) ([]string, error) {
     data, err := cache.GetLbxFile("cityname.lbx")
     if err != nil {

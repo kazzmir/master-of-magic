@@ -619,8 +619,24 @@ func MakeGame(lbxCache *lbx.LbxCache, music *musiclib.Music, gameSettings *setti
     }
 
     return MakeGameWithModel(lbxCache, music, gameSettings, func (lbxCache *lbx.LbxCache, events chan GameEvent) *GameModel {
-        return MakeGameModel(terrainData, settings, gameSettings, data.PlaneArcanus, events, heroNames, allSpells, CreateArtifactPool(lbxCache), buildingInfo, lbxCache)
+        return MakeGameModel(terrainData, settings, gameSettings, data.PlaneArcanus, events, heroNames, allSpells, CreateArtifactPool(lbxCache), buildingInfo, MakeLbxDataProvider(lbxCache))
     })
+}
+
+type LbxDataProvider struct {
+    artifact.LbxPowersProvider
+    citylib.LbxCityNamesProvider
+}
+
+func MakeLbxDataProvider(cache *lbx.LbxCache) *LbxDataProvider {
+    return &LbxDataProvider{
+        LbxPowersProvider: artifact.LbxPowersProvider{
+            Cache: cache,
+        },
+        LbxCityNamesProvider: citylib.LbxCityNamesProvider{
+            Cache: cache,
+        },
+    }
 }
 
 func MakeGameFromSerialized(lbxCache *lbx.LbxCache, music *musiclib.Music, gameSettings *settingslib.Settings, serializedGame *SerializedGame) *Game {

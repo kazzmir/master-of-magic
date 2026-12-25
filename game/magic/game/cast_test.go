@@ -52,3 +52,21 @@ func TestComputeDispelChance(test *testing.T) {
     }
 }
 
+func TestCastSummonUnit(test *testing.T) {
+    /*
+    unitNames := []string{
+        "Magic Spirit", "Angel", "Arch Angel", "Guardian Spirit",
+        "Unicorns", "Basilisk", "Behemoth", "Cockatrices", "Colossus",
+        "Earth Elemental", "Giant Spiders", "Gorgons", "Great Wyrm",
+        "Sprites", "Stone Giant", "War Bears", "Air Elemental",
+        "Djinn", "Nagas", "Phantom Beast", "Phantom Warriors",
+        "Sky Drake", "Storm Giant", "Chaos Spawn", "Chimeras", "Doom Bat",
+        "Efreet", "Fire Elemental", "Fire Giant", "Gargoyles",
+        "Great Drake", "Hell Hounds", "Hydra", "Death Knights",
+        "Demon Lord", "Ghouls", "Night Stalker", "Shadow Demons",
+        "Skeletons", "Wraiths",
+    }
+
+    model := MakeGameModel()
+    */
+}

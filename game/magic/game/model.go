@@ -26,12 +26,16 @@ import (
     buildinglib "github.com/kazzmir/master-of-magic/game/magic/building"
     "github.com/kazzmir/master-of-magic/lib/functional"
     "github.com/kazzmir/master-of-magic/lib/set"
-    "github.com/kazzmir/master-of-magic/lib/lbx"
     "github.com/kazzmir/master-of-magic/lib/fraction"
     herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
     playerlib "github.com/kazzmir/master-of-magic/game/magic/player"
     citylib "github.com/kazzmir/master-of-magic/game/magic/city"
 )
+
+type DataProvider interface {
+    artifact.PowersData
+    citylib.CityNamesData
+}
 
 type GameModel struct {
     ArcanusMap *maplib.Map
@@ -66,7 +70,7 @@ type GameModel struct {
     Events chan GameEvent
 
     BuildingInfo buildinglib.BuildingInfos
-    LbxCache *lbx.LbxCache
+    DataProvider DataProvider
 
     // the scroll events that occurred this turn
     ScrollEvents []*GameEventScroll
@@ -85,7 +89,7 @@ func MakeGameModel(terrainData *terrain.TerrainData, settings setup.NewGameSetti
                    heroNames map[int]map[herolib.HeroType]string, allSpells spellbook.Spells,
                    artifactPool *artifact.Catalog,
                    buildingInfo buildinglib.BuildingInfos,
-                   lbxCache *lbx.LbxCache,
+                   dataProvider DataProvider,
                ) *GameModel {
 
     planeTowers := maplib.GeneratePlaneTowerPositions(settings.LandSize, 6)
@@ -100,7 +104,7 @@ func MakeGameModel(terrainData *terrain.TerrainData, settings setup.NewGameSetti
         CurrentPlayer: -1,
         Events: events,
         BuildingInfo: buildingInfo,
-        LbxCache: lbxCache,
+        DataProvider: dataProvider,
     }
 
     model.ArcanusMap = maplib.MakeMap(terrainData, settings.LandSize, settings.Magic, settings.Difficulty, data.PlaneArcanus, &model, planeTowers)
@@ -2613,7 +2617,7 @@ func (model *GameModel) SuggestCityName(race data.Race) (string) {
     allCities := model.AllCities()
     fallback := fmt.Sprintf("City %d", len(allCities)+1)
 
-    predefinedNames, err := citylib.ReadCityNames(model.LbxCache)
+    predefinedNames, err := model.DataProvider.ReadCityNames()
     if err != nil {
         log.Printf("Unable to read predefined city names: %v", err)
         return fallback
@@ -3448,7 +3452,7 @@ func (model *GameModel) createTreasure(encounterType maplib.EncounterType, budge
         // cannot find the last spell in treasure
         allSpells.RemoveSpell(allSpells.FindByName("Spell of Mastery"))
 
-        treasure := makeTreasure(model.LbxCache, encounterType, budget, point, player.Wizard, player.KnownSpells, allSpells, heroes, makeArtifacts)
+        treasure := makeTreasure(model.DataProvider, encounterType, budget, point, player.Wizard, player.KnownSpells, allSpells, heroes, makeArtifacts)
         // FIXME: show treasure ui for human, otherwise just apply treasure for AI
         select {
             case model.Events <- &GameEventTreasure{Treasure: treasure, Player: player}:

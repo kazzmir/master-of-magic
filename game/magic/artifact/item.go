@@ -10,6 +10,7 @@ import (
     _ "log"
 
     "github.com/kazzmir/master-of-magic/lib/lbx"
+    "github.com/kazzmir/master-of-magic/lib/set"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 )
@@ -385,8 +386,12 @@ func (artifact *Artifact) MovementBonus() int {
     return addPowers(PowerTypeMovement, artifact.Powers)
 }
 
+type PowersData interface {
+    GetData() ([]Power, map[Power]int, map[Power]set.Set[ArtifactType], error)
+}
+
 // generate an artifact with random properties
-func MakeRandomArtifact(cache *lbx.LbxCache) Artifact {
+func MakeRandomArtifact(powersData PowersData) Artifact {
 
     // random number between min and max inclusive
     randRange := func(min, max int) int {
@@ -417,7 +422,7 @@ func MakeRandomArtifact(cache *lbx.LbxCache) Artifact {
         Type: types[rand.N(len(types))],
     }
 
-    _, costs, compatibilities, err := ReadPowers(cache)
+    _, costs, compatibilities, err := powersData.GetData()
     if err != nil {
         return Artifact{}
     }

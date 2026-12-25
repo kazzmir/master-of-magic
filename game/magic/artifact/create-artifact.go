@@ -42,6 +42,14 @@ type MagicLevel interface {
     MagicLevel(kind data.MagicType) int
 }
 
+type LbxPowersProvider struct {
+    Cache *lbx.LbxCache
+}
+
+func (provider *LbxPowersProvider) GetData() ([]Power, map[Power]int, map[Power]set.Set[ArtifactType], error) {
+    return ReadPowers(provider.Cache)
+}
+
 func ReadPowers(cache *lbx.LbxCache) ([]Power, map[Power]int, map[Power]set.Set[ArtifactType], error) {
     itemData, err := cache.GetLbxFile("itempow.lbx")
     if err != nil {
