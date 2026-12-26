@@ -8,6 +8,9 @@ import (
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
 	"github.com/kazzmir/master-of-magic/game/magic/terrain"
 	herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
+	citylib "github.com/kazzmir/master-of-magic/game/magic/city"
+	buildinglib "github.com/kazzmir/master-of-magic/game/magic/building"
+	"github.com/kazzmir/master-of-magic/game/magic/units"
 )
 
 func TestComputeDispelChance(test *testing.T) {
@@ -55,7 +58,6 @@ func TestComputeDispelChance(test *testing.T) {
 }
 
 func TestCastSummonUnit(test *testing.T) {
-    /*
     unitNames := []string{
         "Magic Spirit", "Angel", "Arch Angel", "Guardian Spirit",
         "Unicorns", "Basilisk", "Behemoth", "Cockatrices", "Colossus",
@@ -68,7 +70,6 @@ func TestCastSummonUnit(test *testing.T) {
         "Demon Lord", "Ghouls", "Night Stalker", "Shadow Demons",
         "Skeletons", "Wraiths",
     }
-    */
 
     doTest := func (unitName string) {
         model := MakeGameModel(
@@ -90,6 +91,12 @@ func TestCastSummonUnit(test *testing.T) {
 
         player := model.AddPlayer(wizardData, true)
 
+        summonCity := citylib.MakeCity("summon city", 23, 19, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
+        summonCity.AddBuilding(buildinglib.BuildingSummoningCircle)
+        player.AddCity(summonCity)
+
+        // create city for player, give it a summoning circle
+
         var eventGroup EventGroup
 
         model.doCastSpell(player, spellbook.Spell{Name: unitName}, &eventGroup)
@@ -97,18 +104,28 @@ func TestCastSummonUnit(test *testing.T) {
         // player should have the unit now
 
         found := false
+        var theUnit units.StackUnit
+
         for unit := range player.Units() {
             raw := unit.GetRawUnit()
             if raw.GetName() == unitName {
                 found = true
+                theUnit = unit
                 break
             }
         }
 
         if !found {
-            test.Errorf("Failed to cast summon unit %v", unitName)
+            test.Fatalf("Failed to cast summon unit %v", unitName)
         }
+
+        if theUnit.GetX() != summonCity.GetX() || theUnit.GetY() != summonCity.GetY() {
+            test.Errorf("Failed to create summon unit at the summoning city. City=%v,%v unit=%v,%v", summonCity.GetX(), summonCity.GetY(), theUnit.GetX(), theUnit.GetY())
+        }
+
     }
 
-    doTest("Magic Spirit")
+    for _, unitName := range unitNames {
+        doTest(unitName)
+    }
 }
