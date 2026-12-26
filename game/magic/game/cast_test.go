@@ -6,6 +6,8 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
+	"github.com/kazzmir/master-of-magic/game/magic/terrain"
+	herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
 )
 
 func TestComputeDispelChance(test *testing.T) {
@@ -66,7 +68,47 @@ func TestCastSummonUnit(test *testing.T) {
         "Demon Lord", "Ghouls", "Night Stalker", "Shadow Demons",
         "Skeletons", "Wraiths",
     }
-
-    model := MakeGameModel()
     */
+
+    doTest := func (unitName string) {
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{},
+            nil, // game settings
+            data.PlaneArcanus,
+            make(chan GameEvent, 2),
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
+
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
+
+        player := model.AddPlayer(wizardData, true)
+
+        var eventGroup EventGroup
+
+        model.doCastSpell(player, spellbook.Spell{Name: unitName}, &eventGroup)
+
+        // player should have the unit now
+
+        found := false
+        for unit := range player.Units() {
+            raw := unit.GetRawUnit()
+            if raw.GetName() == unitName {
+                found = true
+                break
+            }
+        }
+
+        if !found {
+            test.Errorf("Failed to cast summon unit %v", unitName)
+        }
+    }
+
+    doTest("Magic Spirit")
 }
