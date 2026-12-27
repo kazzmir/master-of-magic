@@ -95,8 +95,6 @@ func TestCastSummonUnit(test *testing.T) {
         summonCity.AddBuilding(buildinglib.BuildingSummoningCircle)
         player.AddCity(summonCity)
 
-        // create city for player, give it a summoning circle
-
         var eventGroup EventGroup
 
         model.doCastSpell(player, spellbook.Spell{Name: unitName}, &eventGroup)
@@ -127,5 +125,39 @@ func TestCastSummonUnit(test *testing.T) {
 
     for _, unitName := range unitNames {
         doTest(unitName)
+    }
+}
+
+func TestCastBless(test *testing.T) {
+    gameEvents := make(chan GameEvent, 10)
+
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{},
+        nil, // game settings
+        data.PlaneArcanus,
+        gameEvents,
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    wizardData := setup.WizardCustom{
+        // contents probably dont matter
+    }
+
+    player := model.AddPlayer(wizardData, false)
+
+    theUnit := player.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 10, 12, data.PlaneArcanus, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider()))
+    player.CastingSpellTarget = theUnit
+
+    var eventGroup EventGroup
+
+    model.doCastSpell(player, spellbook.Spell{Name: "Bless"}, &eventGroup)
+
+    if ! theUnit.HasEnchantment(data.UnitEnchantmentBless) {
+        test.Errorf("Bless was not applied to the unit")
     }
 }
