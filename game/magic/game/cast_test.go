@@ -128,36 +128,173 @@ func TestCastSummonUnit(test *testing.T) {
     }
 }
 
-func TestCastBless(test *testing.T) {
-    gameEvents := make(chan GameEvent, 10)
-
-    model := MakeGameModel(
-        terrain.MakeFakeTerrainData(),
-        setup.NewGameSettings{},
-        nil, // game settings
-        data.PlaneArcanus,
-        gameEvents,
-        make(map[int]map[herolib.HeroType]string),
-        spellbook.Spells{},
-        nil, // artifact pool
-        nil, // building infos
-        nil, // data provider
-    )
-
-    wizardData := setup.WizardCustom{
-        // contents probably dont matter
+func TestCastBasicUnitEnchantments(test *testing.T) {
+    type enchantmentSpell struct {
+        Name string
+        Enchantment data.UnitEnchantment
     }
 
-    player := model.AddPlayer(wizardData, false)
+    spells := []enchantmentSpell{
+        {"Bless", data.UnitEnchantmentBless},
+        {"Heroism", data.UnitEnchantmentHeroism},
+        {"Giant Strength", data.UnitEnchantmentGiantStrength},
+        {"Lionheart", data.UnitEnchantmentLionHeart},
+        {"Immolation", data.UnitEnchantmentImmolation},
+        {"Resist Elements", data.UnitEnchantmentResistElements},
+        {"Resist Magic", data.UnitEnchantmentResistMagic},
+        {"Elemental Armor", data.UnitEnchantmentElementalArmor},
+        {"Righteousness", data.UnitEnchantmentRighteousness},
+        {"Cloak of Fear", data.UnitEnchantmentCloakOfFear},
+        {"True Sight", data.UnitEnchantmentTrueSight},
+        {"Flight", data.UnitEnchantmentFlight},
+    }
 
-    theUnit := player.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 10, 12, data.PlaneArcanus, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider()))
-    player.CastingSpellTarget = theUnit
+    // create a unit, cast the enchantment spell with the unit as a target, expect the unit to have
+    // the corresponding enchantment
+    doTest := func(spellName string, unitEnchantment data.UnitEnchantment) {
+        test.Helper()
 
-    var eventGroup EventGroup
+        gameEvents := make(chan GameEvent, 10)
 
-    model.doCastSpell(player, spellbook.Spell{Name: "Bless"}, &eventGroup)
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{},
+            nil, // game settings
+            data.PlaneArcanus,
+            gameEvents,
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
 
-    if ! theUnit.HasEnchantment(data.UnitEnchantmentBless) {
-        test.Errorf("Bless was not applied to the unit")
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
+
+        player := model.AddPlayer(wizardData, false)
+
+        theUnit := player.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 10, 12, data.PlaneArcanus, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider()))
+        player.CastingSpellTarget = theUnit
+
+        var eventGroup EventGroup
+
+        model.doCastSpell(player, spellbook.Spell{Name: spellName}, &eventGroup)
+
+        if ! theUnit.HasEnchantment(unitEnchantment) {
+            test.Errorf("%v was not applied to the unit", spellName)
+        }
+
+    }
+
+    for _, spell := range spells {
+        doTest(spell.Name, spell.Enchantment)
     }
 }
+
+/* TODO: need tests for these spells
+"Floating Island"
+"Summon Hero"
+"Summon Champion"
+"Incarnation"
+"Chaos Channels"
+"Endurance"
+"Holy Armor"
+"Holy Weapon"
+"Invulnerability"
+"Planar Travel"
+"Iron Skin"
+"Path Finding"
+"Regeneration"
+"Stone Skin"
+"Water Walking"
+"Guardian Wind"
+"Invisiblity"
+"Magic Immunity"
+"Spell Lock"
+"Wind Walking"
+"Eldritch Weapon"
+"Flame Blade"
+"Black Channels"
+"Wraith Form"
+"Lycanthropy"
+"Spell Ward"
+"Flying Fortress"
+"Earth Gate"
+"Astral Gate"
+"Heavenly Light"
+"Cloud of Shadow"
+"Prosperity"
+"Consecration"
+"Inspirations"
+"Gaia's Blessing"
+"Nature's Eye"
+"Dark Rituals"
+"Stream of Life"
+"Altar of Battle"
+"Wall of Fire"
+"Wall of Darkness"
+"Chaos Rift"
+"Cursed Lands"
+"Famine"
+"Pestilence"
+"Evil Presence"
+"Aura of Majesty"
+"Time Stop"
+"Zombie Mastery"
+"Evil Omens"
+"Meteor Storm"
+"Doom Mastery"
+"Chaos Surge"
+"Wind Mastery"
+"Suppress Magic"
+"Nature's Wrath"
+"Charm of Life"
+"Holy Arms"
+"Planar Seal"
+"Herb Mastery"
+"Awareness"
+"Nature Awareness"
+"Crusade"
+"Just Cause"
+"Life Force"
+"Tranquility"
+"Armageddon"
+"Great Wasting"
+"Detect Magic"
+"Eternal Night"
+"Spell of Mastery"
+"Spell of Return"
+"Plane Shift"
+"Subversion"
+"Death Wish"
+"Black Wind"
+"Stasis"
+"Spell Binding"
+"Great Unsummoning"
+"Nature's Cures"
+"Resurrection"
+"Earthquake"
+"Ice Storm"
+"Fire Storm"
+"Disjunction", "Disjunction True"
+"Create Artifact", "Enchant Item"
+"Earth Lore"
+"Call the Void"
+"Change Terrain"
+"Cruel Unminding"
+"Drain Power"
+"Transmute"
+"Raise Volcano"
+"Spell Blast"
+"Enchant Road"
+"Corruption"
+"Warp Node"
+"Disenchant Area"
+"Disenchant True"
+"Wall of Stone"
+"Summoning Circle"
+"Move Fortress"
+"Word of Recall"
+*/
