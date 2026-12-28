@@ -230,13 +230,49 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
     })
 }
 
+func TestCastBasicCityEnchantments(test *testing.T) {
+    spell := "Flying Fortress"
+
+    gameEvents := make(chan GameEvent, 10)
+
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{},
+        nil, // game settings
+        data.PlaneArcanus,
+        gameEvents,
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    wizardData := setup.WizardCustom{
+        // contents probably dont matter
+    }
+
+    player := model.AddPlayer(wizardData, false)
+
+    testCity := citylib.MakeCity("test city", 23, 19, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
+    player.AddCity(testCity)
+
+    var eventGroup EventGroup
+
+    model.doCastSpell(player, spellbook.Spell{Name: spell}, &eventGroup)
+
+    if ! testCity.HasEnchantment(data.CityEnchantmentFlyingFortress) {
+        test.Errorf("City does not have enchantment %v", spell)
+    }
+
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Summon Hero"
 "Summon Champion"
 "Incarnation"
 "Spell Ward"
-"Flying Fortress"
 "Earth Gate"
 "Astral Gate"
 "Heavenly Light"

@@ -245,11 +245,17 @@ type GameEventRunUI struct {
     Song musiclib.Song
 }
 
+type GameEventSelectUnitInStack struct {
+    Player *playerlib.Player
+    Stack *playerlib.UnitStack
+    Selected func(CastAnimator, units.StackUnit)
+}
+
 type GameEventSelectLocationForSpell struct {
     Spell spellbook.Spell
     Player *playerlib.Player
     LocationType LocationType
-    SelectedFunc func (yield coroutine.YieldFunc, game *Game, tileX int, tileY int)
+    SelectedFunc func (animator CastAnimator, game *Game, tileX int, tileY int)
 }
 
 type GameEventLearnedSpell struct {
@@ -2343,6 +2349,67 @@ func (game *Game) handleRunUI(yield coroutine.YieldFunc, runUI *GameEventRunUI) 
     }
 }
 
+type gameCastAnimator struct {
+    yield coroutine.YieldFunc
+    game *Game
+}
+
+// equivalent to animator.DoMoveCamera = Curry1(game.doMoveCamera, yield)
+func (animator *gameCastAnimator) DoMoveCamera(tileX int, tileY int) {
+    animator.game.doMoveCamera(animator.yield, tileX, tileY)
+}
+
+func (animator *gameCastAnimator) DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment) {
+    animator.game.doAddCityEnchantment(animator.yield, city, player, spell, enchantment)
+}
+
+func (animator *gameCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction) {
+    animator.game.doCastOnMap(animator.yield, tileX, tileY, animationIndex, soundIndex, update)
+}
+
+func (animator *gameCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player) {
+    animator.game.showCityEarthquake(animator.yield, city, player)
+}
+
+func (animator *gameCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
+    animator.game.doCastEarthLore(animator.yield, tileX, tileY, player, sound)
+}
+
+func (animator *gameCastAnimator) DoCastChangeTerrain(tileX int, tileY int) {
+    animator.game.doCastChangeTerrain(animator.yield, tileX, tileY)
+}
+
+func (animator *gameCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player) {
+    animator.game.doCastRaiseVolcano(animator.yield, tileX, tileY, player)
+}
+
+func (animator *gameCastAnimator) DoCastCorruption(tileX int, tileY int) {
+    animator.game.doCastCorruption(animator.yield, tileX, tileY)
+}
+
+func (animator *gameCastAnimator) DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int) {
+    animator.game.doCastWarpNode(animator.yield, tileX, tileY, player, sound)
+}
+
+func (animator *gameCastAnimator) DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int) {
+    animator.game.doDisenchantArea(animator.yield, player, spell, disenchantTrue, tileX, tileY)
+}
+
+func (animator *gameCastAnimator) Pause() {
+    animator.yield()
+}
+
+func (animator *gameCastAnimator) ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding buildinglib.Building, name string) {
+    animator.game.showCastNewBuilding(animator.yield, city, player, newBuilding, name)
+}
+
+func (game *Game) MakeCastAnimator(yield coroutine.YieldFunc) CastAnimator {
+    return &gameCastAnimator{
+        yield: yield,
+        game: game,
+    }
+}
+
 func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastEvent GameEvent, eventGroup *EventGroup) {
     switch event.(type) {
         case *EventGroup:
@@ -2578,13 +2645,19 @@ func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastE
                 }
                 game.doCastGlobalEnchantment(yield, player, castGlobal.Enchantment, after)
             }
+        case *GameEventSelectUnitInStack:
+            use := event.(*GameEventSelectUnitInStack)
+            if use.Player.IsHuman() {
+                use.Selected(game.MakeCastAnimator(yield), game.doSelectUnit(yield, use.Player, use.Stack))
+            }
+
         case *GameEventSelectLocationForSpell:
             selectLocation := event.(*GameEventSelectLocationForSpell)
             if selectLocation.Player.IsHuman() {
                 tileX, tileY, cancel := game.selectLocationForSpell(yield, selectLocation.Spell, selectLocation.Player, selectLocation.LocationType)
                 if !cancel {
                     // this function could return a list of events that get locally processed
-                    selectLocation.SelectedFunc(yield, game, tileX, tileY)
+                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game, tileX, tileY)
                 }
             } else {
                 // FIXME: implement AI location selection
