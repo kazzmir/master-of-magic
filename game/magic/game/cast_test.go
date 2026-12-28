@@ -168,9 +168,15 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
         {"Wraith Form", data.UnitEnchantmentWraithForm},
     }
 
+    makeHasEnchantment := func (enchantment data.UnitEnchantment) func (units.StackUnit) bool {
+        return func (unit units.StackUnit) bool {
+            return unit.HasEnchantment(enchantment)
+        }
+    }
+
     // create a unit, cast the enchantment spell with the unit as a target, expect the unit to have
     // the corresponding enchantment
-    doTest := func(spellName string, unitEnchantment data.UnitEnchantment) {
+    doTest := func(spellName string, testUnit func(units.StackUnit) bool) {
         test.Helper()
 
         gameEvents := make(chan GameEvent, 10)
@@ -201,14 +207,14 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
 
         model.doCastSpell(player, spellbook.Spell{Name: spellName}, &eventGroup)
 
-        if ! theUnit.HasEnchantment(unitEnchantment) {
+        if ! testUnit(theUnit) {
             test.Errorf("%v was not applied to the unit", spellName)
         }
 
     }
 
     for _, spell := range spells {
-        doTest(spell.Name, spell.Enchantment)
+        doTest(spell.Name, makeHasEnchantment(spell.Enchantment))
     }
 }
 
