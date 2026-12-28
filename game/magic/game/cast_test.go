@@ -320,7 +320,7 @@ func TestCastBasicCityEnchantments(test *testing.T) {
         switch event.(type) {
             case *GameEventSelectLocationForSpell:
                 use := event.(*GameEventSelectLocationForSpell)
-                use.SelectedFunc(&NoCastAnimator{}, &TestCastLogic{model: model}, cityX, cityY)
+                use.SelectedFunc(&NoCastAnimator{}, model, cityX, cityY)
         }
     }
 

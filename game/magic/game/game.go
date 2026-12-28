@@ -255,7 +255,7 @@ type GameEventSelectLocationForSpell struct {
     Spell spellbook.Spell
     Player *playerlib.Player
     LocationType LocationType
-    SelectedFunc func (animator CastAnimator, logic CastLogic, tileX int, tileY int)
+    SelectedFunc func (animator CastAnimator, model *GameModel, tileX int, tileY int)
 }
 
 type GameEventLearnedSpell struct {
@@ -2670,12 +2670,12 @@ func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastE
                 tileX, tileY, cancel := game.selectLocationForSpell(yield, selectLocation.Spell, selectLocation.Player, selectLocation.LocationType)
                 if !cancel {
                     // this function could return a list of events that get locally processed
-                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game, tileX, tileY)
+                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game.Model, tileX, tileY)
                 }
             } else {
                 tileX, tileY, ok := selectLocation.Player.AIBehavior.SelectLocationForOverworldSpell(selectLocation.Player, selectLocation.Spell)
                 if ok {
-                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game, tileX, tileY)
+                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game.Model, tileX, tileY)
                 }
             }
         case *GameEventCastSpell:
