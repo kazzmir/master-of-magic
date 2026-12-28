@@ -1533,6 +1533,9 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
             cancel()
             // this yield reference comes from a different time in the ui when the tile was being selected
             // really this should be a GameEvent that shows the enchantment being added
+
+            addCityEnchantment(chosenCity, ward, player.GetBanner())
+
             animator.DoAddCityEnchantment(chosenCity, player, spell, ward)
         }
 
@@ -2234,9 +2237,6 @@ func (game *Game) selectLocationForSpell(yield coroutine.YieldFunc, spell spellb
 }
 
 func (game *Game) doAddCityEnchantment(yield coroutine.YieldFunc, chosenCity *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment) {
-    chosenCity.AddEnchantment(enchantment, player.GetBanner())
-    chosenCity.UpdateUnrest()
-
     yield()
 
     sound, err := audio.LoadSound(game.Cache, spell.Sound)
@@ -2272,6 +2272,8 @@ func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player 
         if !before(chosenCity) {
             return
         }
+
+        addCityEnchantment(chosenCity, enchantment, player.GetBanner())
 
         animator.DoAddCityEnchantment(chosenCity, player, spell, enchantment)
 
@@ -2310,6 +2312,11 @@ func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *pla
     }
 
     eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected})
+}
+
+func addCityEnchantment(city *citylib.City, enchantment data.CityEnchantment, banner data.BannerType) {
+    city.AddEnchantment(enchantment, banner)
+    city.UpdateUnrest()
 }
 
 func (model *GameModel) doCastCityEnchantment(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment, eventGroup *EventGroup) {
