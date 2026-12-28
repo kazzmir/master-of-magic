@@ -216,6 +216,18 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
     for _, spell := range spells {
         doTest(spell.Name, makeHasEnchantment(spell.Enchantment))
     }
+
+    doTest("Lycanthropy", func (unit units.StackUnit) bool {
+        raw := unit.GetRawUnit()
+        return raw.Equals(units.WereWolf)
+    })
+
+    doTest("Chaos Channels", func (unit units.StackUnit) bool {
+        // unit gets one of the three enchantments randomly
+        return unit.HasEnchantment(data.UnitEnchantmentChaosChannelsDemonSkin) ||
+               unit.HasEnchantment(data.UnitEnchantmentChaosChannelsDemonWings) ||
+               unit.HasEnchantment(data.UnitEnchantmentChaosChannelsFireBreath)
+    })
 }
 
 /* TODO: need tests for these spells
@@ -223,8 +235,6 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
 "Summon Hero"
 "Summon Champion"
 "Incarnation"
-"Chaos Channels"
-"Lycanthropy"
 "Spell Ward"
 "Flying Fortress"
 "Earth Gate"
