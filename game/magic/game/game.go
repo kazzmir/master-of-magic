@@ -255,7 +255,7 @@ type GameEventSelectLocationForSpell struct {
     Spell spellbook.Spell
     Player *playerlib.Player
     LocationType LocationType
-    SelectedFunc func (animator CastAnimator, game *Game, tileX int, tileY int)
+    SelectedFunc func (animator CastAnimator, logic CastLogic, tileX int, tileY int)
 }
 
 type GameEventLearnedSpell struct {
@@ -2359,6 +2359,13 @@ func (animator *gameCastAnimator) DoMoveCamera(tileX int, tileY int) {
     animator.game.doMoveCamera(animator.yield, tileX, tileY)
 }
 
+func (animator *gameCastAnimator) PlaySound(sound int) {
+    play, err := audio.LoadSound(animator.game.Cache, sound)
+    if err == nil {
+        play.Play()
+    }
+}
+
 func (animator *gameCastAnimator) DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment) {
     animator.game.doAddCityEnchantment(animator.yield, city, player, spell, enchantment)
 }
@@ -2401,6 +2408,12 @@ func (animator *gameCastAnimator) Pause() {
 
 func (animator *gameCastAnimator) ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding buildinglib.Building, name string) {
     animator.game.showCastNewBuilding(animator.yield, city, player, newBuilding, name)
+}
+
+func (animator *gameCastAnimator) MakeSelectionUI(cornerX int, cornerY int, selectionTitle string, choices []uilib.Selection, canCancel bool) *uilib.UIElementGroup {
+    group := uilib.MakeGroup()
+    group.AddElements(uilib.MakeSelectionUI(group, animator.game.Cache, &animator.game.ImageCache, cornerX, cornerY, selectionTitle, choices, canCancel))
+    return group
 }
 
 func (game *Game) MakeCastAnimator(yield coroutine.YieldFunc) CastAnimator {

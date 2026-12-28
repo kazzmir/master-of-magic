@@ -68,9 +68,15 @@ type CastAnimator interface {
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
     ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding building.Building, name string)
+    PlaySound(sound int)
+
+    MakeSelectionUI(cornerX int, cornerY int, selectionTitle string, choices []uilib.Selection, canCancel bool) *uilib.UIElementGroup
 
     // FIXME: verify if we really need pause
     Pause()
+}
+
+type CastLogic interface {
 }
 
 type UnitEnchantmentCallback func (units.StackUnit) bool
@@ -148,8 +154,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
              "Skeletons", "Wraiths":
             model.doSummonUnit(player, units.GetUnitByName(spell.Name), eventGroup)
         case "Floating Island":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                model.doCastFloatingIsland(animator, player, game, tileX, tileY)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                model.doCastFloatingIsland(animator, player, logic, tileX, tileY)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEmptyWater, SelectedFunc: selected})
@@ -453,8 +459,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             // from the non-yielding per-turn casting-progress code path).
             eventGroup.AddEvent(&GameEventSpellOfMasteryComplete{Player: player})
         case "Spell of Return":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                city := player.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                city := player.FindCity(tileX, tileY, model.Plane)
                 if city != nil {
                     // FIXME: verify animation
                     animator.DoCastOnMap(tileX, tileY, 44, spell.Sound, func (x int, y int, animationFrame int) {})
@@ -474,16 +480,16 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selected})
 
         case "Plane Shift":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoCastOnMap(tileX, tileY, 3, spell.Sound, func (x int, y int, animationFrame int) {})
 
-                stack := player.FindStack(tileX, tileY, game.Model.Plane)
+                stack := player.FindStack(tileX, tileY, model.Plane)
                 if stack != nil {
-                    err := game.Model.PlaneShift(stack, player)
+                    err := model.PlaneShift(stack, player)
                     if err != nil {
-                        game.Events <- &GameEventNotice{Message: fmt.Sprintf("%v", err)}
+                        model.Events <- &GameEventNotice{Message: fmt.Sprintf("%v", err)}
                     } else {
-                        game.Model.Plane = stack.Plane()
+                        model.Plane = stack.Plane()
                     }
                 }
             }
@@ -534,14 +540,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventCastGlobalEnchantment{Player: player, Enchantment: data.DeathWish, After: after})
 
         case "Black Wind":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                stack, owner := game.Model.FindStack(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                stack, owner := model.FindStack(tileX, tileY, model.Plane)
                 if stack != nil {
 
                     // FIXME: I think this check isn't needed because the SelectLocationForSpell should prevent selecting a city tile
-                    city, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+                    city, _ := model.FindCity(tileX, tileY, model.Plane)
                     if city != nil && !city.CanTarget(spell) {
-                        game.Model.ShowFizzleSpell(spell, player)
+                        model.ShowFizzleSpell(spell, player)
                         return
                     }
 
@@ -561,12 +567,12 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
 
         case "Stasis":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                stack, _ := game.Model.FindStack(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                stack, _ := model.FindStack(tileX, tileY, model.Plane)
                 if stack != nil {
 
                     // FIXME: I think this check isn't needed because the SelectLocationForSpell should prevent selecting a city tile
-                    city, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+                    city, _ := model.FindCity(tileX, tileY, model.Plane)
                     if city != nil && !city.CanTarget(spell) {
                         model.ShowFizzleSpell(spell, player)
                         return
@@ -629,8 +635,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventCastGlobalEnchantment{Player: player, Enchantment: data.GreatUnsummoning, After: after})
 
         case "Nature's Cures":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                stack := player.FindStack(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                stack := player.FindStack(tileX, tileY, model.Plane)
                 if stack != nil {
                     // heal all units that aren't undead or death fantastic
                     stack.NaturalHeal(1)
@@ -653,14 +659,10 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             }
 
         case "Earthquake":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                city, owner := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                city, owner := model.FindCity(tileX, tileY, model.Plane)
                 if city != nil {
-                    sound, err := audio.LoadSound(game.Cache, spell.Sound)
-                    if err == nil {
-                        sound.Play()
-                    }
-
+                    animator.PlaySound(spell.Sound)
                     animator.ShowCityEarthquake(city, owner)
                 }
 
@@ -670,8 +672,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected})
 
         case "Ice Storm":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                city, _ := game.Model.FindCity(tileX, tileY, model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                city, _ := model.FindCity(tileX, tileY, model.Plane)
                 if city != nil {
                     if city.CheckDispel(spell) {
                         model.ShowFizzleSpell(spell, player)
@@ -679,7 +681,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     }
                 }
 
-                enemyStack, enemy := game.Model.FindStack(tileX, tileY, game.Model.Plane)
+                enemyStack, enemy := model.FindStack(tileX, tileY, model.Plane)
 
                 animator.DoCastOnMap(tileX, tileY, 10, spell.Sound, func (x int, y int, animationFrame int) {})
 
@@ -695,14 +697,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyUnit, SelectedFunc: selected})
         case "Fire Storm":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                city, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                city, _ := model.FindCity(tileX, tileY, model.Plane)
                 if city != nil && city.CheckDispel(spell) {
                     model.ShowFizzleSpell(spell, player)
                     return
                 }
 
-                enemyStack, enemy := game.Model.FindStack(tileX, tileY, game.Model.Plane)
+                enemyStack, enemy := model.FindStack(tileX, tileY, model.Plane)
 
                 animator.DoCastOnMap(tileX, tileY, 6, spell.Sound, func (x int, y int, animationFrame int) {})
 
@@ -726,14 +728,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventVault{CreatedArtifact: player.CreateArtifact, Player: player})
             player.CreateArtifact = nil
         case "Earth Lore":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoCastEarthLore(tileX, tileY, player, spell.Sound)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: selected})
         case "Call the Void":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                chosenCity, owner := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                chosenCity, owner := model.FindCity(tileX, tileY, model.Plane)
 
                 if chosenCity.CheckDispel(spell) {
                     model.ShowFizzleSpell(spell, player)
@@ -742,12 +744,12 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
                 // FIXME: verify the animation and sound. The spell index is 102
                 animator.DoCastOnMap(tileX, tileY, 12, 72, func (x int, y int, animationFrame int) {})
-                game.Model.doCallTheVoid(chosenCity, owner)
+                model.doCallTheVoid(chosenCity, owner)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected})
         case "Change Terrain":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoCastChangeTerrain(tileX, tileY)
             }
 
@@ -757,10 +759,15 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
         case "Drain Power":
             model.doCastDrainPower(player, spell, eventGroup)
         case "Transmute":
-            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeTransmute, SelectedFunc: doCastTransmute})
+
+            run := func (animator CastAnimator, logic CastLogic, tileX int, tileY int) {
+                doCastTransmute(animator, model, tileX, tileY)
+            }
+
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeTransmute, SelectedFunc: run})
         case "Raise Volcano":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
 
                 // unclear if chaos ward makes the spell fizzle or if this tile just can't be selected
                 if chosenCity != nil && chosenCity.CheckDispel(spell) {
@@ -774,10 +781,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
         case "Spell Blast":
             model.doCastSpellBlast(player, eventGroup)
         case "Enchant Road":
-            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: doCastEnchantRoad})
+            run := func (animator CastAnimator, logic CastLogic, tileX int, tileY int) {
+                doCastEnchantRoad(animator, model, tileX, tileY)
+            }
+
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: run})
         case "Corruption":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
-                chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
+                chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
 
                 // FIXME: it's not obvious if Chaos Ward prevents Corruption from being cast on city center. Left it here because it sounds logical
                 if chosenCity != nil && chosenCity.CheckDispel(spell) {
@@ -789,20 +800,20 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected})
         case "Warp Node":
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoCastWarpNode(tileX, tileY, player, spell.Sound)
             }
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyMeldedNode, SelectedFunc: selected})
         case "Disenchant Area":
 
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoDisenchantArea(player, spell, false, tileX, tileY)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected})
         case "Disenchant True":
 
-            selected := func (animator CastAnimator, game *Game, tileX int, tileY int){
+            selected := func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
                 animator.DoDisenchantArea(player, spell, true, tileX, tileY)
             }
 
@@ -1504,11 +1515,11 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
         data.CityEnchantmentChaosWard,
     }
 
-    var selectCity func (CastAnimator, *Game, int, int)
-    selectCity = func (animator CastAnimator, game *Game, tileX int, tileY int) {
+    var selectCity func (CastAnimator, CastLogic, int, int)
+    selectCity = func (animator CastAnimator, logic CastLogic, tileX int, tileY int) {
         // FIXME: Show this only for enemies if detect magic is active and the city is known to the human player
         animator.DoMoveCamera(tileX, tileY)
-        chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+        chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
         if chosenCity == nil {
             return
         }
@@ -1522,8 +1533,8 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
         }
 
         if choices.Size() == 0 {
-            game.Events <- &GameEventNotice{Message: "No wards are available to cast on this city."}
-            game.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selectCity}
+            model.Events <- &GameEventNotice{Message: "No wards are available to cast on this city."}
+            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selectCity}
             return
         }
 
@@ -1548,10 +1559,14 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
             })
         }
 
-        uiGroup := uilib.MakeGroup()
+        uiGroup := animator.MakeSelectionUI(40, 10, "Select a Spell Ward to cast", selections, false)
 
+        /*
+        uiGroup := uilib.MakeGroup()
         uiGroup.AddElements(uilib.MakeSelectionUI(uiGroup, game.Cache, &game.ImageCache, 40, 10, "Select a Spell Ward to cast", selections, false))
-        game.Events <- &GameEventRunUI{
+        */
+
+        model.Events <- &GameEventRunUI{
             Group: uiGroup,
             Quit: quit,
         }
@@ -1635,8 +1650,8 @@ func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.S
         return
     }
 
-    var selected func (animator CastAnimator, game *Game, tileX int, tileY int)
-    selected = func (animator CastAnimator, game *Game, tileX int, tileY int){
+    var selected func (animator CastAnimator, logic CastLogic, tileX int, tileY int)
+    selected = func (animator CastAnimator, logic CastLogic, tileX int, tileY int){
         animator.DoMoveCamera(tileX, tileY)
         stack := player.FindStack(tileX, tileY, model.Plane)
 
@@ -2251,11 +2266,11 @@ func (game *Game) doAddCityEnchantment(yield coroutine.YieldFunc, chosenCity *ci
 }
 
 func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, enchantment data.CityEnchantment, before CityCallback, after CityCallback, eventGroup *EventGroup) {
-    var selected func (animator CastAnimator, game *Game, tileX int, tileY int)
-    selected = func (animator CastAnimator, game *Game, tileX int, tileY int) {
+    var selected func (animator CastAnimator, logic CastLogic, tileX int, tileY int)
+    selected = func (animator CastAnimator, logic CastLogic, tileX int, tileY int) {
         // FIXME: Show this only for enemies if detect magic is active and the city is known to the human player
         animator.DoMoveCamera(tileX, tileY)
-        chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+        chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
         if chosenCity == nil {
             return
         }
@@ -2279,18 +2294,18 @@ func (model *GameModel) doCastCityEnchantmentFull(spell spellbook.Spell, player 
 }
 
 func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *playerlib.Player, locationType LocationType, newBuilding building.Building, errorMessage string, after CityCallback, eventGroup *EventGroup) {
-    var selected func (animator CastAnimator, game *Game, tileX int, tileY int)
-    selected = func (animator CastAnimator, game *Game, tileX int, tileY int) {
+    var selected func (animator CastAnimator, logic CastLogic, tileX int, tileY int)
+    selected = func (animator CastAnimator, logic CastLogic, tileX int, tileY int) {
         // FIXME: Show this only for enemies if detect magic is active and the city is known to the human player
         animator.DoMoveCamera(tileX, tileY)
-        chosenCity, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+        chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
         if chosenCity == nil {
             return
         }
 
         if chosenCity.Buildings.Contains(newBuilding) {
-            game.Events <- &GameEventNotice{Message: errorMessage}
-            game.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected}
+            model.Events <- &GameEventNotice{Message: errorMessage}
+            model.Events <- &GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: locationType, SelectedFunc: selected}
             return
         }
 
@@ -2298,14 +2313,10 @@ func (model *GameModel) doCastNewCityBuilding(spell spellbook.Spell, player *pla
         chosenCity.UpdateUnrest()
 
         animator.Pause()
-
-        sound, err := audio.LoadSound(game.Cache, spell.Sound)
-        if err == nil {
-            sound.Play()
-        }
+        animator.PlaySound(spell.Sound)
 
         animator.ShowCastNewBuilding(chosenCity, player, newBuilding, spell.Name)
-        game.RefreshUI()
+        model.RefreshUI()
 
         after(chosenCity)
     }
@@ -2363,12 +2374,12 @@ func (game *Game) doCastOnMap(yield coroutine.YieldFunc, tileX int, tileY int, a
     }
 }
 
-func doCastEnchantRoad(animator CastAnimator, game *Game, tileX int, tileY int) {
+func doCastEnchantRoad(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     update := func (x int, y int, frame int) {}
 
     animator.DoCastOnMap(tileX, tileY, 46, 86, update)
 
-    useMap := game.Model.CurrentMap()
+    useMap := model.CurrentMap()
 
     // all roads in a 5x5 square around the target tile should become enchanted
     for dx := -2; dx <= 2; dx++ {
@@ -2416,10 +2427,10 @@ func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tile
     game.RefreshUI()
 }
 
-func doCastTransmute(animator CastAnimator, game *Game, tileX int, tileY int) {
+func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     update := func (x int, y int, frame int) {
         if frame == 6 {
-            mapObject := game.Model.CurrentMap()
+            mapObject := model.CurrentMap()
             switch mapObject.GetBonusTile(x, y) {
                 case data.BonusCoal: mapObject.SetBonus(x, y, data.BonusGem)
                 case data.BonusGem: mapObject.SetBonus(x, y, data.BonusCoal)
@@ -2432,7 +2443,7 @@ func doCastTransmute(animator CastAnimator, game *Game, tileX int, tileY int) {
     }
 
     animator.DoCastOnMap(tileX, tileY, 0, 28, update)
-    game.RefreshUI()
+    model.RefreshUI()
 }
 
 func (game *Game) doCastRaiseVolcano(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player) {
@@ -2756,7 +2767,7 @@ func (game *Game) doCastGlobalEnchantment(yield coroutine.YieldFunc, player *pla
     after()
 }
 
-func (model *GameModel) doCastFloatingIsland(animator CastAnimator, player *playerlib.Player, game *Game, tileX int, tileY int) {
+func (model *GameModel) doCastFloatingIsland(animator CastAnimator, player *playerlib.Player, logic CastLogic, tileX int, tileY int) {
     update := func (x int, y int, frame int) {
         if frame == 5 {
             overworldUnit := units.MakeOverworldUnitFromUnit(units.FloatingIsland, tileX, tileY, model.CurrentMap().Plane, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider())

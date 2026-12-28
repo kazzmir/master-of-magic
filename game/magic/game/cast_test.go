@@ -7,6 +7,8 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
 	"github.com/kazzmir/master-of-magic/game/magic/terrain"
+	uilib "github.com/kazzmir/master-of-magic/game/magic/ui"
+	playerlib "github.com/kazzmir/master-of-magic/game/magic/player"
 	herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
 	citylib "github.com/kazzmir/master-of-magic/game/magic/city"
 	buildinglib "github.com/kazzmir/master-of-magic/game/magic/building"
@@ -230,6 +232,56 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
     })
 }
 
+type NoCastAnimator struct {
+}
+
+func (*NoCastAnimator) DoMoveCamera(tileX int, tileY int) {
+}
+
+func (*NoCastAnimator) PlaySound(sound int) {
+}
+
+func (*NoCastAnimator) DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment) {
+}
+
+func (*NoCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction) {
+}
+
+func (*NoCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player) {
+}
+
+func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
+}
+
+func (*NoCastAnimator) DoCastChangeTerrain(tileX int, tileY int) {
+}
+
+func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player) {
+}
+
+func (*NoCastAnimator) DoCastCorruption(tileX int, tileY int) {
+}
+
+func (*NoCastAnimator) DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int) {
+}
+
+func (*NoCastAnimator) DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int) {
+}
+
+func (*NoCastAnimator) ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding buildinglib.Building, name string) {
+}
+
+func (*NoCastAnimator) MakeSelectionUI(cornerX int, cornerY int, selectionTitle string, choices []uilib.Selection, canCancel bool) *uilib.UIElementGroup {
+    panic("not implemented")
+}
+
+func (*NoCastAnimator) Pause() {
+}
+
+type TestCastLogic struct {
+    model *GameModel
+}
+
 func TestCastBasicCityEnchantments(test *testing.T) {
     spell := "Flying Fortress"
 
@@ -254,12 +306,23 @@ func TestCastBasicCityEnchantments(test *testing.T) {
 
     player := model.AddPlayer(wizardData, false)
 
-    testCity := citylib.MakeCity("test city", 23, 19, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
+    cityX := 23
+    cityY := 19
+
+    testCity := citylib.MakeCity("test city", cityX, cityY, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
     player.AddCity(testCity)
 
     var eventGroup EventGroup
 
     model.doCastSpell(player, spellbook.Spell{Name: spell}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        switch event.(type) {
+            case *GameEventSelectLocationForSpell:
+                use := event.(*GameEventSelectLocationForSpell)
+                use.SelectedFunc(&NoCastAnimator{}, &TestCastLogic{model: model}, cityX, cityY)
+        }
+    }
 
     if ! testCity.HasEnchantment(data.CityEnchantmentFlyingFortress) {
         test.Errorf("City does not have enchantment %v", spell)
