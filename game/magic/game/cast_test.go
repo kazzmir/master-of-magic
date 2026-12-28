@@ -147,6 +147,25 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
         {"Cloak of Fear", data.UnitEnchantmentCloakOfFear},
         {"True Sight", data.UnitEnchantmentTrueSight},
         {"Flight", data.UnitEnchantmentFlight},
+        {"Endurance", data.UnitEnchantmentEndurance},
+        {"Holy Armor", data.UnitEnchantmentHolyArmor},
+        {"Holy Weapon", data.UnitEnchantmentHolyWeapon},
+        {"Invulnerability", data.UnitEnchantmentInvulnerability},
+        {"Planar Travel", data.UnitEnchantmentPlanarTravel},
+        {"Iron Skin", data.UnitEnchantmentIronSkin},
+        {"Path Finding", data.UnitEnchantmentPathFinding},
+        {"Regeneration", data.UnitEnchantmentRegeneration},
+        {"Stone Skin", data.UnitEnchantmentStoneSkin},
+        {"Water Walking", data.UnitEnchantmentWaterWalking},
+        {"Guardian Wind", data.UnitEnchantmentGuardianWind},
+        {"Invisiblity", data.UnitEnchantmentInvisibility},
+        {"Magic Immunity", data.UnitEnchantmentMagicImmunity},
+        {"Spell Lock", data.UnitEnchantmentSpellLock},
+        {"Wind Walking", data.UnitEnchantmentWindWalking},
+        {"Eldritch Weapon", data.UnitEnchantmentEldritchWeapon},
+        {"Flame Blade", data.UnitEnchantmentFlameBlade},
+        {"Black Channels", data.UnitEnchantmentBlackChannels},
+        {"Wraith Form", data.UnitEnchantmentWraithForm},
     }
 
     // create a unit, cast the enchantment spell with the unit as a target, expect the unit to have
@@ -199,25 +218,6 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
 "Summon Champion"
 "Incarnation"
 "Chaos Channels"
-"Endurance"
-"Holy Armor"
-"Holy Weapon"
-"Invulnerability"
-"Planar Travel"
-"Iron Skin"
-"Path Finding"
-"Regeneration"
-"Stone Skin"
-"Water Walking"
-"Guardian Wind"
-"Invisiblity"
-"Magic Immunity"
-"Spell Lock"
-"Wind Walking"
-"Eldritch Weapon"
-"Flame Blade"
-"Black Channels"
-"Wraith Form"
 "Lycanthropy"
 "Spell Ward"
 "Flying Fortress"
