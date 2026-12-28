@@ -214,6 +214,9 @@ type AIBehavior interface {
     // invoked when the stack moves onto a tile with an encounter. this function should return true
     // if the army should initiate combat with the encounter
     ConfirmEncounter(*UnitStack, *maplib.ExtraEncounter) bool
+
+    // a spell is being cast and the AI needs to choose a tile x,y position for it
+    SelectLocationForOverworldSpell(*Player, spellbook.Spell) (int, int, bool)
 }
 
 type Hostility int

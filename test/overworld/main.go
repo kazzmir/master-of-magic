@@ -92,6 +92,10 @@ func (ai *DummyAI) HandleHireHero(self *playerlib.Player, hero *hero.Hero, cost 
 func (ai *DummyAI) HandleHireMercenaries(self *playerlib.Player, mercenaries []*units.OverworldUnit, cost int) {
 }
 
+func (ai *DummyAI) SelectLocationForOverworldSpell(self *playerlib.Player, spell spellbook.Spell) (int, int, bool) {
+    return -1, -1, false
+}
+
 type NodeInfo struct {
     X int
     Y int

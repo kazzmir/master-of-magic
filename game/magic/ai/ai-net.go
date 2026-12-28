@@ -1533,3 +1533,7 @@ func (ai *EnemyNetAI) MovedStack(stack *playerlib.UnitStack, path pathfinding.Pa
 func (ai *EnemyNetAI) ConfirmEncounter(stack *playerlib.UnitStack, encounter *maplib.ExtraEncounter) bool {
     return true
 }
+
+func (ai *EnemyNetAI) SelectLocationForOverworldSpell(self *playerlib.Player, spell spellbook.Spell) (int, int, bool) {
+    return -1, -1, false
+}

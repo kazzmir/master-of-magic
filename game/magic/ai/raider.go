@@ -9,6 +9,7 @@ import (
     citylib "github.com/kazzmir/master-of-magic/game/magic/city"
     herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
+    "github.com/kazzmir/master-of-magic/game/magic/spellbook"
     "github.com/kazzmir/master-of-magic/game/magic/artifact"
     "github.com/kazzmir/master-of-magic/game/magic/pathfinding"
     "github.com/kazzmir/master-of-magic/game/magic/data"
@@ -522,4 +523,8 @@ func (raider *RaiderAI) HandleHireHero(self *playerlib.Player, hero *herolib.Her
 }
 
 func (raider *RaiderAI) HandleHireMercenaries(self *playerlib.Player, mercenaries []*units.OverworldUnit, cost int) {
+}
+
+func (raider *RaiderAI) SelectLocationForOverworldSpell(self *playerlib.Player, spell spellbook.Spell) (int, int, bool) {
+    return -1, -1, false
 }

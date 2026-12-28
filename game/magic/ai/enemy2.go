@@ -3290,3 +3290,7 @@ func (ai *Enemy2AI) HandleHireMercenaries(self *playerlib.Player, mercenaries []
         self.Gold -= cost
     }
 }
+
+func (ai *Enemy2AI) SelectLocationForOverworldSpell(self *playerlib.Player, spell spellbook.Spell) (int, int, bool) {
+    return -1, -1, false
+}

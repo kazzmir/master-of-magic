@@ -2660,7 +2660,10 @@ func (game *Game) processEvent(yield coroutine.YieldFunc, event GameEvent, lastE
                     selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game, tileX, tileY)
                 }
             } else {
-                // FIXME: implement AI location selection
+                tileX, tileY, ok := selectLocation.Player.AIBehavior.SelectLocationForOverworldSpell(selectLocation.Player, selectLocation.Spell)
+                if ok {
+                    selectLocation.SelectedFunc(game.MakeCastAnimator(yield), game, tileX, tileY)
+                }
             }
         case *GameEventCastSpell:
             castSpell := event.(*GameEventCastSpell)
