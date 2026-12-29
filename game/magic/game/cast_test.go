@@ -284,6 +284,7 @@ type TestCastLogic struct {
 
 func TestCastBasicCityEnchantments(test *testing.T) {
     doTest := func (spellName string, enchantment data.CityEnchantment) {
+        test.Helper()
 
         gameEvents := make(chan GameEvent, 10)
 
@@ -365,36 +366,94 @@ func TestCastBasicCityEnchantments(test *testing.T) {
     }
 }
 
+func TestCastBasicGlobalEnchantments(test *testing.T) {
+
+    doTest := func (spellName string, enchantment data.Enchantment) {
+        test.Helper()
+
+        gameEvents := make(chan GameEvent, 10)
+
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{},
+            nil, // game settings
+            data.PlaneArcanus,
+            gameEvents,
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
+
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
+
+        player := model.AddPlayer(wizardData, false)
+        _ = player
+
+        var eventGroup EventGroup
+
+        model.doCastSpell(player, spellbook.Spell{Name: spellName}, &eventGroup)
+
+        for _, event := range eventGroup.Events {
+            switch event.(type) {
+                case *GameEventCastGlobalEnchantment:
+                    cast := event.(*GameEventCastGlobalEnchantment)
+                    cast.After()
+            }
+        }
+
+        if ! model.HasEnchantment(enchantment) {
+            test.Errorf("Global enchantment %v failed to cast", spellName)
+        }
+    }
+
+    type spellData struct {
+        spell string
+        enchantment data.Enchantment
+    }
+
+    spells := []spellData{
+        {"Aura of Majesty", data.EnchantmentAuraOfMajesty},
+        {"Time Stop", data.EnchantmentTimeStop},
+        {"Zombie Mastery", data.EnchantmentZombieMastery},
+        {"Evil Omens", data.EnchantmentEvilOmens},
+        {"Meteor Storm", data.EnchantmentMeteorStorm},
+        {"Doom Mastery", data.EnchantmentDoomMastery},
+        {"Chaos Surge", data.EnchantmentChaosSurge},
+        {"Wind Mastery", data.EnchantmentWindMastery},
+        {"Suppress Magic", data.EnchantmentSuppressMagic},
+        {"Nature's Wrath", data.EnchantmentNaturesWrath},
+        {"Charm of Life", data.EnchantmentCharmOfLife},
+        {"Holy Arms", data.EnchantmentHolyArms},
+        {"Planar Seal", data.EnchantmentPlanarSeal},
+        {"Herb Mastery", data.EnchantmentHerbMastery},
+        {"Awareness", data.EnchantmentAwareness},
+        {"Nature Awareness", data.EnchantmentNatureAwareness},
+        {"Crusade", data.EnchantmentCrusade},
+        {"Just Cause", data.EnchantmentJustCause},
+        {"Life Force", data.EnchantmentLifeForce},
+        {"Tranquility", data.EnchantmentTranquility},
+        {"Armageddon", data.EnchantmentArmageddon},
+        {"Great Wasting", data.EnchantmentGreatWasting},
+        {"Detect Magic", data.EnchantmentDetectMagic},
+        {"Eternal Night", data.EnchantmentEternalNight},
+    }
+
+    for _, spell := range spells {
+        doTest(spell.spell, spell.enchantment)
+    }
+}
+
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Summon Hero"
 "Summon Champion"
 "Incarnation"
 "Spell Ward"
-"Aura of Majesty"
-"Time Stop"
-"Zombie Mastery"
-"Evil Omens"
-"Meteor Storm"
-"Doom Mastery"
-"Chaos Surge"
-"Wind Mastery"
-"Suppress Magic"
-"Nature's Wrath"
-"Charm of Life"
-"Holy Arms"
-"Planar Seal"
-"Herb Mastery"
-"Awareness"
-"Nature Awareness"
-"Crusade"
-"Just Cause"
-"Life Force"
-"Tranquility"
-"Armageddon"
-"Great Wasting"
-"Detect Magic"
-"Eternal Night"
 "Spell of Mastery"
 "Spell of Return"
 "Plane Shift"
