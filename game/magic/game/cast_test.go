@@ -343,6 +343,21 @@ func TestCastBasicCityEnchantments(test *testing.T) {
         {"Prosperity", data.CityEnchantmentProsperity},
         // FIXME: also test that consecration removes the negative enchantments
         {"Consecration", data.CityEnchantmentConsecration},
+        {"Inspirations", data.CityEnchantmentInspirations},
+        {"Gaia's Blessing", data.CityEnchantmentGaiasBlessing},
+        {"Nature's Eye", data.CityEnchantmentNaturesEye},
+        {"Dark Rituals", data.CityEnchantmentDarkRituals},
+        {"Stream of Life", data.CityEnchantmentStreamOfLife},
+        {"Altar of Battle", data.CityEnchantmentAltarOfBattle},
+        {"Wall of Fire", data.CityEnchantmentWallOfFire},
+        {"Wall of Darkness", data.CityEnchantmentWallOfDarkness},
+
+        // curses
+        {"Chaos Rift", data.CityEnchantmentChaosRift},
+        {"Cursed Lands", data.CityEnchantmentCursedLands},
+        {"Famine", data.CityEnchantmentFamine},
+        {"Pestilence", data.CityEnchantmentPestilence},
+        {"Evil Presence", data.CityEnchantmentEvilPresence},
     }
 
     for _, spell := range spells {
@@ -356,19 +371,6 @@ func TestCastBasicCityEnchantments(test *testing.T) {
 "Summon Champion"
 "Incarnation"
 "Spell Ward"
-"Inspirations"
-"Gaia's Blessing"
-"Nature's Eye"
-"Dark Rituals"
-"Stream of Life"
-"Altar of Battle"
-"Wall of Fire"
-"Wall of Darkness"
-"Chaos Rift"
-"Cursed Lands"
-"Famine"
-"Pestilence"
-"Evil Presence"
 "Aura of Majesty"
 "Time Stop"
 "Zombie Mastery"
