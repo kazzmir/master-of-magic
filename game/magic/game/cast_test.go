@@ -283,51 +283,71 @@ type TestCastLogic struct {
 }
 
 func TestCastBasicCityEnchantments(test *testing.T) {
-    spell := "Flying Fortress"
+    doTest := func (spellName string, enchantment data.CityEnchantment) {
 
-    gameEvents := make(chan GameEvent, 10)
+        gameEvents := make(chan GameEvent, 10)
 
-    model := MakeGameModel(
-        terrain.MakeFakeTerrainData(),
-        setup.NewGameSettings{},
-        nil, // game settings
-        data.PlaneArcanus,
-        gameEvents,
-        make(map[int]map[herolib.HeroType]string),
-        spellbook.Spells{},
-        nil, // artifact pool
-        nil, // building infos
-        nil, // data provider
-    )
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{},
+            nil, // game settings
+            data.PlaneArcanus,
+            gameEvents,
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
 
-    wizardData := setup.WizardCustom{
-        // contents probably dont matter
-    }
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
 
-    player := model.AddPlayer(wizardData, false)
+        player := model.AddPlayer(wizardData, false)
 
-    cityX := 23
-    cityY := 19
+        cityX := 23
+        cityY := 19
 
-    testCity := citylib.MakeCity("test city", cityX, cityY, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
-    player.AddCity(testCity)
+        testCity := citylib.MakeCity("test city", cityX, cityY, data.RaceBarbarian, nil, model.GetMap(data.PlaneArcanus), model, player)
+        player.AddCity(testCity)
 
-    var eventGroup EventGroup
+        var eventGroup EventGroup
 
-    model.doCastSpell(player, spellbook.Spell{Name: spell}, &eventGroup)
+        model.doCastSpell(player, spellbook.Spell{Name: spellName}, &eventGroup)
 
-    for _, event := range eventGroup.Events {
-        switch event.(type) {
-            case *GameEventSelectLocationForSpell:
-                use := event.(*GameEventSelectLocationForSpell)
-                use.SelectedFunc(&NoCastAnimator{}, model, cityX, cityY)
+        for _, event := range eventGroup.Events {
+            switch event.(type) {
+                case *GameEventSelectLocationForSpell:
+                    use := event.(*GameEventSelectLocationForSpell)
+                    use.SelectedFunc(&NoCastAnimator{}, model, cityX, cityY)
+            }
+        }
+
+        if ! testCity.HasEnchantment(enchantment) {
+            test.Errorf("City does not have enchantment %v", spellName)
         }
     }
 
-    if ! testCity.HasEnchantment(data.CityEnchantmentFlyingFortress) {
-        test.Errorf("City does not have enchantment %v", spell)
+    type spellData struct {
+        spell string
+        enchantment data.CityEnchantment
     }
 
+    spells := []spellData{
+        {"Flying Fortress", data.CityEnchantmentFlyingFortress},
+        {"Earth Gate", data.CityEnchantmentEarthGate},
+        {"Astral Gate", data.CityEnchantmentAstralGate},
+        {"Heavenly Light", data.CityEnchantmentHeavenlyLight},
+        {"Cloud of Shadow", data.CityEnchantmentCloudOfShadow},
+        {"Prosperity", data.CityEnchantmentProsperity},
+        // FIXME: also test that consecration removes the negative enchantments
+        {"Consecration", data.CityEnchantmentConsecration},
+    }
+
+    for _, spell := range spells {
+        doTest(spell.spell, spell.enchantment)
+    }
 }
 
 /* TODO: need tests for these spells
@@ -336,12 +356,6 @@ func TestCastBasicCityEnchantments(test *testing.T) {
 "Summon Champion"
 "Incarnation"
 "Spell Ward"
-"Earth Gate"
-"Astral Gate"
-"Heavenly Light"
-"Cloud of Shadow"
-"Prosperity"
-"Consecration"
 "Inspirations"
 "Gaia's Blessing"
 "Nature's Eye"
