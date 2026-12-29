@@ -76,7 +76,9 @@ func TestCastSummonUnit(test *testing.T) {
     doTest := func (unitName string) {
         model := MakeGameModel(
             terrain.MakeFakeTerrainData(),
-            setup.NewGameSettings{},
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
             nil, // game settings
             data.PlaneArcanus,
             make(chan GameEvent, 2),
@@ -185,7 +187,9 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
 
         model := MakeGameModel(
             terrain.MakeFakeTerrainData(),
-            setup.NewGameSettings{},
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
             nil, // game settings
             data.PlaneArcanus,
             gameEvents,
@@ -290,7 +294,9 @@ func TestCastBasicCityEnchantments(test *testing.T) {
 
         model := MakeGameModel(
             terrain.MakeFakeTerrainData(),
-            setup.NewGameSettings{},
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
             nil, // game settings
             data.PlaneArcanus,
             gameEvents,
@@ -375,7 +381,9 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
 
         model := MakeGameModel(
             terrain.MakeFakeTerrainData(),
-            setup.NewGameSettings{},
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
             nil, // game settings
             data.PlaneArcanus,
             gameEvents,

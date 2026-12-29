@@ -83,6 +83,11 @@ type GameModel struct {
     WatchMode bool
 }
 
+type ModelOptions struct {
+    DisableArcanusMap bool
+    DisableMyrrorMap bool
+}
+
 func MakeGameModel(terrainData *terrain.TerrainData, settings setup.NewGameSettings,
                    gameSettings *settingslib.Settings,
                    startingPlane data.Plane, events chan GameEvent,
@@ -90,6 +95,7 @@ func MakeGameModel(terrainData *terrain.TerrainData, settings setup.NewGameSetti
                    artifactPool *artifact.Catalog,
                    buildingInfo buildinglib.BuildingInfos,
                    dataProvider DataProvider,
+                   options... ModelOptions,
                ) *GameModel {
 
     planeTowers := maplib.GeneratePlaneTowerPositions(settings.LandSize, 6)
@@ -107,8 +113,26 @@ func MakeGameModel(terrainData *terrain.TerrainData, settings setup.NewGameSetti
         DataProvider: dataProvider,
     }
 
-    model.ArcanusMap = maplib.MakeMap(terrainData, settings.LandSize, settings.Magic, settings.Difficulty, data.PlaneArcanus, &model, planeTowers)
-    model.MyrrorMap = maplib.MakeMap(terrainData, settings.LandSize, settings.Magic, settings.Difficulty, data.PlaneMyrror, &model, planeTowers)
+    makeArcanusMap := true
+    makeMyrrorMap := true
+
+    for _, option := range options {
+        if option.DisableArcanusMap {
+            makeArcanusMap = false
+        }
+        if option.DisableMyrrorMap {
+            makeMyrrorMap = false
+        }
+    }
+
+    if makeArcanusMap {
+        model.ArcanusMap = maplib.MakeMap(terrainData, settings.LandSize, settings.Magic, settings.Difficulty, data.PlaneArcanus, &model, planeTowers)
+    }
+
+    if makeMyrrorMap {
+        model.MyrrorMap = maplib.MakeMap(terrainData, settings.LandSize, settings.Magic, settings.Difficulty, data.PlaneMyrror, &model, planeTowers)
+    }
+
     return &model
 }
 

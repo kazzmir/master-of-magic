@@ -835,6 +835,8 @@ type Map struct {
 
 func getLandSize(size int) (int, int) {
     switch size {
+        // -1 should only be used for tests
+        case -1: return 1, 1
         case 0: return 50, 50
         case 1: return 100, 100
         case 2: return 200, 150
