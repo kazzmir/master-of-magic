@@ -108,7 +108,10 @@ func (e *editor) show(w http.ResponseWriter, sel selection, code int, failure st
 }
 
 func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Host != e.host {
+	_, port, _ := net.SplitHostPort(e.host)
+	// Accept the conventional localhost alias without accepting arbitrary
+	// domains that happen to resolve to the loopback listener.
+	if r.Host != e.host && !strings.EqualFold(r.Host, net.JoinHostPort("localhost", port)) {
 		http.Error(w, "Open the localhost address printed by the editor", http.StatusForbidden)
 		return
 	}

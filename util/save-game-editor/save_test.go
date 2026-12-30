@@ -208,6 +208,29 @@ func TestRelocateStackAndFindHero(t *testing.T) {
 	}
 }
 
+func TestEditorHost(t *testing.T) {
+	app := newEditor("127.0.0.1:8080")
+	for _, tc := range []struct {
+		host string
+		want int
+	}{
+		{"127.0.0.1:8080", http.StatusOK},
+		{"localhost:8080", http.StatusOK},
+		{"LOCALHOST:8080", http.StatusOK},
+		{"localhost:8081", http.StatusForbidden},
+		{"example.test:8080", http.StatusForbidden},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/", nil)
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d", w.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestEditorHTTP(t *testing.T) {
 	app := newEditor("127.0.0.1:8080")
 	do := func(method, path, kind string, body io.Reader) *httptest.ResponseRecorder {
