@@ -1752,6 +1752,11 @@ func (game *Game) doSelectUnit(yield coroutine.YieldFunc, player *playerlib.Play
 }
 
 func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, eventGroup *EventGroup) {
+    // spell fails if there are no hero slots
+    if player.FreeHeroSlots() == 0 {
+        return
+    }
+
     var choices []*herolib.Hero
     for _, hero := range player.HeroPool {
         // torin is not summonable through this method
@@ -1765,7 +1770,7 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, ev
 
         summonEvent := GameEventSummonHero{
             Player: player,
-            Champion: false,
+            Champion: champion,
             Female: hero.IsFemale(),
         }
 
@@ -1784,8 +1789,21 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, ev
 }
 
 func (model *GameModel) doIncarnation(player *playerlib.Player, eventGroup *EventGroup) {
+    // spell fails if there are no hero slots
+    if player.FreeHeroSlots() == 0 {
+        return
+    }
+
     for _, hero := range player.HeroPool {
         if hero.HeroType == herolib.HeroTorin && hero.Status != herolib.StatusEmployed {
+            summonEvent := GameEventSummonHero{
+                Player: player,
+                Champion: false,
+                Female: hero.IsFemale(),
+            }
+
+            eventGroup.AddEvent(&summonEvent)
+
             event := GameEventHireHero{
                 Hero: hero,
                 Player: player,
@@ -1793,6 +1811,7 @@ func (model *GameModel) doIncarnation(player *playerlib.Player, eventGroup *Even
             }
 
             eventGroup.AddEvent(&event)
+            break
         }
     }
 }

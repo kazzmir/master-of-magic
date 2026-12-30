@@ -456,61 +456,65 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
 }
 
 func TestCastSummonHero(test *testing.T) {
-    gameEvents := make(chan GameEvent, 10)
+    doTest := func (spellName string, expectChampion bool) {
+        gameEvents := make(chan GameEvent, 10)
 
-    model := MakeGameModel(
-        terrain.MakeFakeTerrainData(),
-        setup.NewGameSettings{
-            LandSize: -1,
-        },
-        nil, // game settings
-        data.PlaneArcanus,
-        gameEvents,
-        make(map[int]map[herolib.HeroType]string),
-        spellbook.Spells{},
-        nil, // artifact pool
-        nil, // building infos
-        nil, // data provider
-    )
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
+            nil, // game settings
+            data.PlaneArcanus,
+            gameEvents,
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
 
-    wizardData := setup.WizardCustom{
-        // contents probably dont matter
-    }
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
 
-    player := model.AddPlayer(wizardData, false)
-    _ = player
+        player := model.AddPlayer(wizardData, false)
+        _ = player
 
-    var eventGroup EventGroup
+        var eventGroup EventGroup
 
-    model.doCastSpell(player, spellbook.Spell{Name: "Summon Hero"}, &eventGroup)
+        model.doCastSpell(player, spellbook.Spell{Name: spellName}, &eventGroup)
 
-    foundSummon := false
-    foundHire := false
+        foundSummon := false
+        foundHire := false
 
-    for _, event := range eventGroup.Events {
-        switch event.(type) {
-            case *GameEventSummonHero:
-                summon := event.(*GameEventSummonHero)
-                if summon.Player == player && ! summon.Champion {
-                    foundSummon = true
-                }
+        for _, event := range eventGroup.Events {
+            switch event.(type) {
+                case *GameEventSummonHero:
+                    summon := event.(*GameEventSummonHero)
+                    if summon.Player == player && summon.Champion == expectChampion {
+                        foundSummon = true
+                    }
 
-            case *GameEventHireHero:
-                hire := event.(*GameEventHireHero)
-                if hire.Player == player && hire.Hero != nil {
-                    foundHire = true
-                }
+                case *GameEventHireHero:
+                    hire := event.(*GameEventHireHero)
+                    if hire.Player == player && hire.Hero != nil {
+                        foundHire = true
+                    }
+            }
+        }
+
+        if !foundSummon || !foundHire {
+            test.Errorf("%v did not cast properly", spellName)
         }
     }
 
-    if !foundSummon || !foundHire {
-        test.Errorf("Summon hero did not cast properly")
-    }
+    doTest("Summon Hero", false)
+    doTest("Summon Champion", true)
 }
 
 /* TODO: need tests for these spells
 "Floating Island"
-"Summon Champion"
 "Incarnation"
 "Spell Ward"
 "Spell of Mastery"
