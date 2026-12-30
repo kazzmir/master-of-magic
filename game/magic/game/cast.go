@@ -1796,13 +1796,7 @@ func (model *GameModel) doIncarnation(player *playerlib.Player, eventGroup *Even
 
     for _, hero := range player.HeroPool {
         if hero.HeroType == herolib.HeroTorin && hero.Status != herolib.StatusEmployed {
-            summonEvent := GameEventSummonHero{
-                Player: player,
-                Champion: false,
-                Female: hero.IsFemale(),
-            }
-
-            eventGroup.AddEvent(&summonEvent)
+            // there is no summon hero event, I checked in OG MoM
 
             event := GameEventHireHero{
                 Hero: hero,
