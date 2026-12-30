@@ -19,21 +19,21 @@ type selection struct {
 	HasOwner bool
 }
 
-func pageURL(sel selection) string {
-	q := url.Values{"tab": {sel.Tab}}
-	if sel.Tab == "map" {
-		q.Set("plane", fmt.Sprint(sel.Tile.Plane))
-		q.Set("x", fmt.Sprint(sel.Tile.X))
-		q.Set("y", fmt.Sprint(sel.Tile.Y))
+func pageURL(selected selection) string {
+	query := url.Values{"tab": {selected.Tab}}
+	if selected.Tab == "map" {
+		query.Set("plane", fmt.Sprint(selected.Tile.Plane))
+		query.Set("x", fmt.Sprint(selected.Tile.X))
+		query.Set("y", fmt.Sprint(selected.Tile.Y))
 	} else {
-		if sel.Index >= 0 {
-			q.Set("i", fmt.Sprint(sel.Index))
+		if selected.Index >= 0 {
+			query.Set("i", fmt.Sprint(selected.Index))
 		}
-		if sel.HasOwner {
-			q.Set("owner", fmt.Sprint(sel.Owner))
+		if selected.HasOwner {
+			query.Set("owner", fmt.Sprint(selected.Owner))
 		}
 	}
-	return "/?" + q.Encode()
+	return "/?" + query.Encode()
 }
 
 type link struct{ Label, URL string }
@@ -69,24 +69,24 @@ type inputs struct {
 	texts map[string]string
 }
 
-func integer(label, name string, n, min, max int) field {
-	return field{Label: label, Name: name, Kind: "number", Number: n, Min: min, Max: max}
+func integer(label, name string, number, min, max int) field {
+	return field{Label: label, Name: name, Kind: "number", Number: number, Min: min, Max: max}
 }
 func textField(label, name, value string, maxLen int) field {
 	return field{Label: label, Name: name, Kind: "text", Text: value, Max: maxLen}
 }
 func checkbox(label, name string, checked bool) field {
-	n := 0
+	number := 0
 	if checked {
-		n = 1
+		number = 1
 	}
-	return field{Label: label, Name: name, Kind: "check", Number: n}
+	return field{Label: label, Name: name, Kind: "check", Number: number}
 }
-func dropdown(label, name string, value int, opts []option) field {
-	if !slices.ContainsFunc(opts, func(o option) bool { return o.Value == value }) {
-		opts = append([]option{{value, fmt.Sprintf("Stored value (%d)", value)}}, opts...)
+func dropdown(label, name string, value int, choices []option) field {
+	if !slices.ContainsFunc(choices, func(choice option) bool { return choice.Value == value }) {
+		choices = append([]option{{value, fmt.Sprintf("Stored value (%d)", value)}}, choices...)
 	}
-	return field{Label: label, Name: name, Kind: "select", Number: value, Choices: opts}
+	return field{Label: label, Name: name, Kind: "select", Number: value, Choices: choices}
 }
 func indexedOptions(labels []string) []option {
 	items := make([]option, len(labels))
@@ -96,37 +96,37 @@ func indexedOptions(labels []string) []option {
 	return items
 }
 
-func (f editForm) applyTo(draft *save, data url.Values) error {
-	in := inputs{nums: map[string]int{}, texts: map[string]string{}}
-	for _, g := range f.Groups {
-		for _, field := range g.Fields {
-			v := data.Get(field.Name)
+func (form editForm) applyTo(draft *save, data url.Values) error {
+	values := inputs{nums: map[string]int{}, texts: map[string]string{}}
+	for _, group := range form.Groups {
+		for _, field := range group.Fields {
+			raw := data.Get(field.Name)
 			switch field.Kind {
 			case "text":
 				if !data.Has(field.Name) {
 					return fmt.Errorf("missing field %s", field.Label)
 				}
-				in.texts[field.Name] = v
+				values.texts[field.Name] = raw
 			case "check":
-				if v == "1" {
-					in.nums[field.Name] = 1
+				if raw == "1" {
+					values.nums[field.Name] = 1
 				}
 			default:
-				n, err := strconv.Atoi(v)
+				number, err := strconv.Atoi(raw)
 				if err != nil {
 					return fmt.Errorf("%s: enter a whole number", field.Label)
 				}
-				if field.Kind == "number" && n != field.Number && (n < field.Min || n > field.Max) {
+				if field.Kind == "number" && number != field.Number && (number < field.Min || number > field.Max) {
 					return fmt.Errorf("%s: enter a value from %d to %d", field.Label, field.Min, field.Max)
 				}
-				if field.Kind == "select" && !slices.ContainsFunc(field.Choices, func(o option) bool { return o.Value == n }) {
+				if field.Kind == "select" && !slices.ContainsFunc(field.Choices, func(choice option) bool { return choice.Value == number }) {
 					return fmt.Errorf("invalid selection for %s", field.Label)
 				}
-				in.nums[field.Name] = n
+				values.nums[field.Name] = number
 			}
 		}
 	}
-	return f.apply(draft, in)
+	return form.apply(draft, values)
 }
 
 const tilePixels = 12
@@ -151,13 +151,13 @@ type page struct {
 	Legend              []legendEntry
 }
 
-func (p page) TileTransform() string {
-	return fmt.Sprintf("translate(%d %d)", tilePixels*p.Selection.Tile.X, tilePixels*p.Selection.Tile.Y)
+func (view page) TileTransform() string {
+	return fmt.Sprintf("translate(%d %d)", tilePixels*view.Selection.Tile.X, tilePixels*view.Selection.Tile.Y)
 }
 
-func (s *save) wizardLabel(i int) string {
-	label := s.wizardName(i)
-	if i == 0 {
+func (game *save) wizardLabel(wizardIndex int) string {
+	label := game.wizardName(wizardIndex)
+	if wizardIndex == 0 {
 		// The original DOS format reserves player slot zero for the human.
 		label += " (Human)"
 	}
@@ -166,85 +166,85 @@ func (s *save) wizardLabel(i int) string {
 
 // Keep the chosen owner in links and forms. A link directly to a record (for
 // example from the map) can omit the filter and follow that record's owner.
-func (p *page) filterRecords(s *save, records []ownedRecord, selected int) int {
+func (view *page) filterRecords(game *save, records []ownedRecord, selected int) int {
 	owners := make(map[int]bool)
-	for i := range s.players {
+	for i := range game.players {
 		owners[i] = true
 	}
 	owner := 0
-	for _, r := range records {
-		owners[r.Owner] = true
-		if r.Index == selected {
-			owner = r.Owner
+	for _, record := range records {
+		owners[record.Owner] = true
+		if record.Index == selected {
+			owner = record.Owner
 		}
 	}
-	if p.Selection.HasOwner && owners[p.Selection.Owner] {
-		owner = p.Selection.Owner
+	if view.Selection.HasOwner && owners[view.Selection.Owner] {
+		owner = view.Selection.Owner
 	}
-	p.Selection.Owner, p.Selection.HasOwner = owner, true
+	view.Selection.Owner, view.Selection.HasOwner = owner, true
 	for i := range owners {
-		p.OwnerChoices = append(p.OwnerChoices, option{i, s.wizardLabel(i)})
+		view.OwnerChoices = append(view.OwnerChoices, option{i, game.wizardLabel(i)})
 	}
-	slices.SortFunc(p.OwnerChoices, func(a, b option) int { return a.Value - b.Value })
+	slices.SortFunc(view.OwnerChoices, func(left, right option) int { return left.Value - right.Value })
 
 	first, current := -1, -1
-	for _, r := range records {
-		if r.Owner != owner {
+	for _, record := range records {
+		if record.Owner != owner {
 			continue
 		}
 		if first == -1 {
-			first = r.Index
+			first = record.Index
 		}
-		if r.Index == selected {
+		if record.Index == selected {
 			current = selected
 		}
-		url := pageURL(selection{Tab: p.Selection.Tab, Index: r.Index, Owner: owner, HasOwner: true})
-		p.Records = append(p.Records, recordLink{link: link{r.Label, url}, Current: r.Index == selected})
+		url := pageURL(selection{Tab: view.Selection.Tab, Index: record.Index, Owner: owner, HasOwner: true})
+		view.Records = append(view.Records, recordLink{link: link{record.Label, url}, Current: record.Index == selected})
 	}
 	if current == -1 && first != -1 {
 		current = first
-		p.Records[0].Current = true
+		view.Records[0].Current = true
 	}
 	return current
 }
 
-func firstPoint(s *save) point {
-	if s.cities > 0 {
-		if p := s.position(s.city(0) + 15); p.valid() {
-			return p
+func firstPoint(game *save) point {
+	if game.cities > 0 {
+		if position := game.position(game.city(0) + 15); position.valid() {
+			return position
 		}
 	}
 	return point{}
 }
 
-func makePage(s *save, sel selection, drawMap bool) page {
-	p := page{Selection: sel}
-	switch sel.Tab {
+func makePage(game *save, selected selection, drawMap bool) page {
+	view := page{Selection: selected}
+	switch selected.Tab {
 	case "wizards":
-		p.wizards(s)
+		view.wizards(game)
 	case "cities":
-		p.cities(s)
+		view.cities(game)
 	case "armies":
-		p.armies(s)
+		view.armies(game)
 	case "heroes":
-		p.heroes(s)
+		view.heroes(game)
 	default:
-		p.Selection.Tab = "map"
-		if !p.Selection.Tile.valid() {
-			p.Selection.Tile = firstPoint(s)
+		view.Selection.Tab = "map"
+		if !view.Selection.Tile.valid() {
+			view.Selection.Tile = firstPoint(game)
 		}
-		p.world(s, drawMap)
+		view.world(game, drawMap)
 	}
-	return p
+	return view
 }
 
-func (p *page) world(s *save, drawMap bool) {
-	pos := p.Selection.Tile
-	old := s.tile(pos)
-	t := terrainAt(old.ID)
-	p.Title, p.Detail = pos.String(), fmt.Sprintf("%s · Tile 0x%02X", t.name, old.ID)
+func (view *page) world(game *save, drawMap bool) {
+	position := view.Selection.Tile
+	old := game.tile(position)
+	kind := terrainAt(old.ID)
+	view.Title, view.Detail = position.String(), fmt.Sprintf("%s · Tile 0x%02X", kind.name, old.ID)
 	if old.Flags&0x18 != 0 {
-		p.Detail += " · Road"
+		view.Detail += " · Road"
 	}
 	choices := []option{{old.ID, fmt.Sprintf("Keep current (0x%02X)", old.ID)}}
 	if paintable(old.ID) {
@@ -254,113 +254,113 @@ func (p *page) world(s *save, drawMap bool) {
 			}
 		}
 	} else {
-		p.Hint = "Water, river, node and special terrain cannot be repainted."
+		view.Hint = "Water, river, node and special terrain cannot be repainted."
 	}
-	p.Forms = []editForm{{"tile", "Apply tile", []group{{Fields: []field{
+	view.Forms = []editForm{{"tile", "Apply tile", []group{{Fields: []field{
 		dropdown("Terrain", "terrain", old.ID, choices), dropdown("Resource", "bonus", old.Bonus, resources),
 		checkbox("Corrupted", "corrupted", old.Flags&0x20 != 0),
-	}}}, func(draft *save, in inputs) error {
-		return draft.setTile(pos, in.nums["terrain"], in.nums["bonus"], in.nums["corrupted"] != 0)
+	}}}, func(draft *save, values inputs) error {
+		return draft.setTile(position, values.nums["terrain"], values.nums["bonus"], values.nums["corrupted"] != 0)
 	}}}
 	ownerColor := func(owner int) string {
 		if owner < 5 {
-			return lookup(colors, s.u8(s.wizard(owner)+22), "#ffffff")
+			return lookup(colors, game.u8(game.wizard(owner)+22), "#ffffff")
 		}
 		return colors[5]
 	}
 	cities, armies := map[point]string{}, map[point]string{}
-	for i := range s.cities {
-		a := s.city(i)
-		at := s.position(a + 15)
-		cities[at] = ownerColor(s.u8(a + 18))
-		if at == pos {
-			p.Links = append(p.Links, link{"City: " + s.cityName(i), pageURL(selection{Tab: "cities", Index: i})})
+	for i := range game.cities {
+		offset := game.city(i)
+		at := game.position(offset + 15)
+		cities[at] = ownerColor(game.u8(offset + 18))
+		if at == position {
+			view.Links = append(view.Links, link{"City: " + game.cityName(i), pageURL(selection{Tab: "cities", Index: i})})
 		}
 	}
-	for _, g := range s.stacks() {
-		armies[g.point] = ownerColor(g.Owner)
-		if g.point == pos {
-			p.Links = append(p.Links, link{fmt.Sprintf("Army: %s (%d)", s.wizardName(g.Owner), len(g.Units)), pageURL(selection{Tab: "armies", Index: g.Units[0]})})
+	for _, army := range game.stacks() {
+		armies[army.point] = ownerColor(army.Owner)
+		if army.point == position {
+			view.Links = append(view.Links, link{fmt.Sprintf("Army: %s (%d)", game.wizardName(army.Owner), len(army.Units)), pageURL(selection{Tab: "armies", Index: army.Units[0]})})
 		}
 	}
 	if !drawMap {
 		return
 	}
 	legend := map[string]string{}
-	p.Squares = make([]square, 0, area)
+	view.Squares = make([]square, 0, area)
 	for row := range height {
 		for col := range width {
-			at := point{pos.Plane, col, row}
-			tile := s.tile(at)
-			t := terrainAt(tile.ID)
-			legend[t.name] = t.color
-			p.Squares = append(p.Squares, square{tilePixels * col, tilePixels * row, col, row, pos.Plane, t.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0})
+			at := point{position.Plane, col, row}
+			tile := game.tile(at)
+			kind := terrainAt(tile.ID)
+			legend[kind.name] = kind.color
+			view.Squares = append(view.Squares, square{tilePixels * col, tilePixels * row, col, row, position.Plane, kind.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0})
 		}
 	}
 	for name, color := range legend {
-		p.Legend = append(p.Legend, legendEntry{name, color})
+		view.Legend = append(view.Legend, legendEntry{name, color})
 	}
-	slices.SortFunc(p.Legend, func(a, b legendEntry) int {
-		if a.Name < b.Name {
+	slices.SortFunc(view.Legend, func(left, right legendEntry) int {
+		if left.Name < right.Name {
 			return -1
 		}
-		if a.Name > b.Name {
+		if left.Name > right.Name {
 			return 1
 		}
 		return 0
 	})
 }
 
-func (p *page) wizards(s *save) {
-	p.Title = "Wizards"
-	i := min(max(p.Selection.Index, 0), s.players-1)
-	p.Selection.Index = i
-	a := s.wizard(i)
-	for j := range s.players {
-		p.WizardChoices = append(p.WizardChoices, option{j, s.wizardLabel(j)})
+func (view *page) wizards(game *save) {
+	view.Title = "Wizards"
+	wizardIndex := min(max(view.Selection.Index, 0), game.players-1)
+	view.Selection.Index = wizardIndex
+	wizardOffset := game.wizard(wizardIndex)
+	for j := range game.players {
+		view.WizardChoices = append(view.WizardChoices, option{j, game.wizardLabel(j)})
 	}
 	books := []string{"Nature", "Sorcery", "Chaos", "Life", "Death"}
 	basics := []field{
-		textField("Name", "name", s.name(a+1, 20), 19),
-		integer("Gold reserve", "gold", s.i16(a+0x356), 0, 32767),
-		integer("Mana reserve", "mana", s.i16(a+0x25c), 0, 32767),
-		integer("Fame", "fame", s.u16(a+0x24), 0, 32767),
-		integer("Casting skill left this turn", "skill", s.u16(a+0x54), 0, 32767),
-		dropdown("Banner", "banner", s.u8(a+22), indexedOptions(banners)),
+		textField("Name", "name", game.name(wizardOffset+1, 20), 19),
+		integer("Gold reserve", "gold", game.i16(wizardOffset+0x356), 0, 32767),
+		integer("Mana reserve", "mana", game.i16(wizardOffset+0x25c), 0, 32767),
+		integer("Fame", "fame", game.u16(wizardOffset+0x24), 0, 32767),
+		integer("Casting skill left this turn", "skill", game.u16(wizardOffset+0x54), 0, 32767),
+		dropdown("Banner", "banner", game.u8(wizardOffset+22), indexedOptions(banners)),
 	}
 	bookFields := group{Title: "Spellbooks", Hint: "Changing books does not add or remove spells from the wizard’s spell library."}
 	for j, name := range books {
-		bookFields.Fields = append(bookFields.Fields, integer(name, name, s.i16(a+0x5a+2*j), 0, 11))
+		bookFields.Fields = append(bookFields.Fields, integer(name, name, game.i16(wizardOffset+0x5a+2*j), 0, 11))
 	}
 	traits := group{Title: "Retorts"}
 	for j, name := range retorts {
-		traits.Fields = append(traits.Fields, checkbox(name, name, s.i8(a+0x64+j) > 0))
+		traits.Fields = append(traits.Fields, checkbox(name, name, game.i8(wizardOffset+0x64+j) > 0))
 	}
-	p.Forms = []editForm{{"wizard", "Apply wizard", []group{{Fields: basics}, bookFields, traits}, func(draft *save, in inputs) error {
-		if err := draft.setName(a+1, 20, in.texts["name"]); err != nil {
+	view.Forms = []editForm{{"wizard", "Apply wizard", []group{{Fields: basics}, bookFields, traits}, func(draft *save, values inputs) error {
+		if err := draft.setName(wizardOffset+1, 20, values.texts["name"]); err != nil {
 			return err
 		}
-		for key, off := range map[string]int{"gold": 0x356, "mana": 0x25c, "fame": 0x24, "skill": 0x54} {
-			draft.put16(a+off, in.nums[key])
+		for key, relativeOffset := range map[string]int{"gold": 0x356, "mana": 0x25c, "fame": 0x24, "skill": 0x54} {
+			draft.put16(wizardOffset+relativeOffset, values.nums[key])
 		}
-		draft.put8(a+22, in.nums["banner"])
-		if life, death := in.nums["Life"], in.nums["Death"]; life > 0 && death > 0 && (life != s.i16(a+0x60) || death != s.i16(a+0x62)) {
+		draft.put8(wizardOffset+22, values.nums["banner"])
+		if life, death := values.nums["Life"], values.nums["Death"]; life > 0 && death > 0 && (life != game.i16(wizardOffset+0x60) || death != game.i16(wizardOffset+0x62)) {
 			return fmt.Errorf("a wizard cannot use both Life and Death books")
 		}
 		for j, name := range books {
-			draft.put16(a+0x5a+2*j, in.nums[name])
+			draft.put16(wizardOffset+0x5a+2*j, values.nums[name])
 		}
 		for j, name := range retorts {
-			if (in.nums[name] != 0) != (s.i8(a+0x64+j) > 0) {
-				draft.put8(a+0x64+j, in.nums[name])
+			if (values.nums[name] != 0) != (game.i8(wizardOffset+0x64+j) > 0) {
+				draft.put8(wizardOffset+0x64+j, values.nums[name])
 			}
 		}
 		return nil
 	}}}
-	p.Forms = append(p.Forms, spellForm(s, i))
+	view.Forms = append(view.Forms, spellForm(game, wizardIndex))
 }
 
-func spellForm(s *save, wizard int) editForm {
+func spellForm(game *save, wizard int) editForm {
 	groups := make([]group, len(spellRealms))
 	for i, name := range spellRealms {
 		groups[i].Title = name
@@ -368,90 +368,90 @@ func spellForm(s *save, wizard int) editForm {
 	fieldName := func(index int) string { return "spell-" + strconv.Itoa(index+1) }
 	for index, name := range spellNames {
 		realm := index / spellsPerRealm
-		groups[realm].Fields = append(groups[realm].Fields, checkbox(name, fieldName(index), s.knowsSpell(wizard, index)))
+		groups[realm].Fields = append(groups[realm].Fields, checkbox(name, fieldName(index), game.knowsSpell(wizard, index)))
 	}
-	return editForm{"spells", "Apply spells", groups, func(draft *save, in inputs) error {
+	return editForm{"spells", "Apply spells", groups, func(draft *save, values inputs) error {
 		var known knownSpells
 		for index := range known {
-			known[index] = in.nums[fieldName(index)] != 0
+			known[index] = values.nums[fieldName(index)] != 0
 		}
 		draft.setKnownSpells(wizard, known)
 		return nil
 	}}
 }
 
-func (p *page) cities(s *save) {
-	p.Title = "Cities"
-	records := make([]ownedRecord, 0, s.cities)
-	for j := range s.cities {
-		a := s.city(j)
-		records = append(records, ownedRecord{j, s.u8(a + 18), fmt.Sprintf("%s · %s · #%d", s.cityName(j), s.position(a+15), j)})
+func (view *page) cities(game *save) {
+	view.Title = "Cities"
+	records := make([]ownedRecord, 0, game.cities)
+	for j := range game.cities {
+		offset := game.city(j)
+		records = append(records, ownedRecord{j, game.u8(offset + 18), fmt.Sprintf("%s · %s · #%d", game.cityName(j), game.position(offset+15), j)})
 	}
-	i := p.filterRecords(s, records, p.Selection.Index)
-	p.Selection.Index = i
-	if i < 0 {
-		p.Hint = "No cities for " + s.wizardName(p.Selection.Owner) + "."
+	cityIndex := view.filterRecords(game, records, view.Selection.Index)
+	view.Selection.Index = cityIndex
+	if cityIndex < 0 {
+		view.Hint = "No cities for " + game.wizardName(view.Selection.Owner) + "."
 		return
 	}
-	a := s.city(i)
-	if pos := s.position(a + 15); pos.valid() {
-		p.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: pos})}}
+	offset := game.city(cityIndex)
+	if position := game.position(offset + 15); position.valid() {
+		view.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: position})}}
 	}
-	pop, farmers := s.u8(a+20), s.u8(a+21)
-	p.Detail = lookup(races, s.u8(a+14), "Unknown race")
-	basics := group{Fields: []field{textField("Name", "name", s.name(a, 14), 13)}}
-	if pop > 0 {
-		p.Detail += " · City"
-		basics.Fields = append(basics.Fields, integer("Population (thousands)", "pop", pop, 1, 25), integer("Growth progress (×10)", "growth", s.i16(a+24), -99, 99), integer("Farmers", "farmers", farmers, 0, 25))
+	population, farmers := game.u8(offset+20), game.u8(offset+21)
+	view.Detail = lookup(races, game.u8(offset+14), "Unknown race")
+	basics := group{Fields: []field{textField("Name", "name", game.name(offset, 14), 13)}}
+	if population > 0 {
+		view.Detail += " · City"
+		basics.Fields = append(basics.Fields, integer("Population (thousands)", "pop", population, 1, 25), integer("Growth progress (×10)", "growth", game.i16(offset+24), -99, 99), integer("Farmers", "farmers", farmers, 0, 25))
 		basics.Hint = "Lowering population reduces the farmer count if needed. The game recalculates city yields as it runs."
 	} else {
-		p.Detail += " · Outpost"
-		basics.Fields = append(basics.Fields, integer("Outpost progress", "growth", s.i16(a+24), 1, 9))
+		view.Detail += " · Outpost"
+		basics.Fields = append(basics.Fields, integer("Outpost progress", "growth", game.i16(offset+24), 1, 9))
 	}
 	groups := []group{basics}
-	if pop > 0 {
-		g := group{Title: "Buildings", Hint: "Replaced means an upgrade superseded this building. Prerequisites and race restrictions are not enforced."}
-		opts := []option{{-1, "Not built"}, {1, "Built"}, {0, "Replaced"}, {2, "Sold / destroyed"}}
+	if population > 0 {
+		buildingGroup := group{Title: "Buildings", Hint: "Replaced means an upgrade superseded this building. Prerequisites and race restrictions are not enforced."}
+		choices := []option{{-1, "Not built"}, {1, "Built"}, {0, "Replaced"}, {2, "Sold / destroyed"}}
 		for id := 3; id < len(buildings); id++ {
-			g.Fields = append(g.Fields, dropdown(buildings[id], fmt.Sprintf("b%d", id), s.i8(a+31+id), opts))
+			buildingGroup.Fields = append(buildingGroup.Fields, dropdown(buildings[id], fmt.Sprintf("b%d", id), game.i8(offset+31+id), choices))
 		}
-		groups = append(groups, g)
+		groups = append(groups, buildingGroup)
 	}
-	p.Forms = []editForm{{"city", "Apply city", groups, func(draft *save, in inputs) error {
-		if err := draft.setName(a, 14, in.texts["name"]); err != nil {
+	view.Forms = []editForm{{"city", "Apply city", groups, func(draft *save, values inputs) error {
+		if err := draft.setName(offset, 14, values.texts["name"]); err != nil {
 			return err
 		}
-		if pop != 0 {
-			pop, farmers = in.nums["pop"], in.nums["farmers"]
+		if population != 0 {
+			population, farmers = values.nums["pop"], values.nums["farmers"]
 		}
-		if err := draft.setPopulation(i, pop, in.nums["growth"], farmers); err != nil {
+		if err := draft.setPopulation(cityIndex, population, values.nums["growth"], farmers); err != nil {
 			return err
 		}
-		if s.u8(a+20) == 0 {
+		if game.u8(offset+20) == 0 {
 			return nil
 		}
 		var states [36]int
 		for id := 3; id < len(states); id++ {
-			states[id] = in.nums[fmt.Sprintf("b%d", id)]
+			states[id] = values.nums[fmt.Sprintf("b%d", id)]
 		}
-		return draft.setBuildings(i, states)
+		return draft.setBuildings(cityIndex, states)
 	}}}
 }
 
-func (s *save) unitLabel(i int) string {
-	kind := s.u8(s.unit(i) + 5)
+func (game *save) unitLabel(unitIndex int) string {
+	kind := game.u8(game.unit(unitIndex) + 5)
 	name := lookup(units, kind, fmt.Sprintf("Unit type %d", kind))
-	if h, ok := s.hero(i); ok {
-		if custom := s.name(h.Roster+2, 14); custom != "" && name != custom {
+	if hired, ok := game.hero(unitIndex); ok {
+		if custom := game.name(hired.Roster+2, 14); custom != "" && name != custom {
 			name = fmt.Sprintf("%s (%s)", custom, name)
 		}
 	}
-	return fmt.Sprintf("%s · #%d", name, i)
+	return fmt.Sprintf("%s · #%d", name, unitIndex)
 }
 
-func xpField(s *save, i int) (field, bool) {
-	a := s.unit(i)
-	kind := s.u8(a + 5)
+func xpField(game *save, unitIndex int) (field, bool) {
+	offset := game.unit(unitIndex)
+	kind := game.u8(offset + 5)
 	if kind >= 154 {
 		return field{}, false
 	}
@@ -459,113 +459,113 @@ func xpField(s *save, i int) (field, bool) {
 	if kind < 35 {
 		cap = xp[8]
 	}
-	return integer("Experience", "xp", s.i16(a+14), 0, cap), true
+	return integer("Experience", "xp", game.i16(offset+14), 0, cap), true
 }
 
-func (p *page) armies(s *save) {
-	p.Title = "Armies"
-	stacks := s.stacks()
+func (view *page) armies(game *save) {
+	view.Title = "Armies"
+	stacks := game.stacks()
 	records := make([]ownedRecord, 0, len(stacks))
-	i, selected := p.Selection.Index, -1
-	for _, g := range stacks {
-		lead := g.Units[0]
-		if slices.Contains(g.Units, i) {
+	unitIndex, selected := view.Selection.Index, -1
+	for _, army := range stacks {
+		lead := army.Units[0]
+		if slices.Contains(army.Units, unitIndex) {
 			selected = lead
 		}
-		label := fmt.Sprintf("%s · %d units", g.point, len(g.Units))
-		if len(g.Units) == 1 {
-			label = fmt.Sprintf("%s · 1 unit", g.point)
+		label := fmt.Sprintf("%s · %d units", army.point, len(army.Units))
+		if len(army.Units) == 1 {
+			label = fmt.Sprintf("%s · 1 unit", army.point)
 		}
-		records = append(records, ownedRecord{lead, g.Owner, label})
+		records = append(records, ownedRecord{lead, army.Owner, label})
 	}
-	lead := p.filterRecords(s, records, selected)
+	lead := view.filterRecords(game, records, selected)
 	if lead < 0 {
-		p.Selection.Index = -1
-		p.Hint = "No on-map armies for " + s.wizardName(p.Selection.Owner) + "."
+		view.Selection.Index = -1
+		view.Hint = "No on-map armies for " + game.wizardName(view.Selection.Owner) + "."
 		return
 	}
-	g := stacks[slices.IndexFunc(stacks, func(g stack) bool { return g.Units[0] == lead })]
+	army := stacks[slices.IndexFunc(stacks, func(army stack) bool { return army.Units[0] == lead })]
 	if lead != selected {
-		i = lead
+		unitIndex = lead
 	}
-	p.Selection.Index = i
-	unitOpts := make([]option, 0, len(g.Units))
-	for _, i := range g.Units {
-		unitOpts = append(unitOpts, option{i, s.unitLabel(i)})
+	view.Selection.Index = unitIndex
+	unitChoices := make([]option, 0, len(army.Units))
+	for _, i := range army.Units {
+		unitChoices = append(unitChoices, option{i, game.unitLabel(i)})
 	}
-	p.Pickers = []picker{{"Unit", i, unitOpts}}
-	p.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: g.point})}}
-	if _, ok := s.hero(i); ok {
-		p.Links = append(p.Links, link{"Edit hero", pageURL(selection{Tab: "heroes", Index: i})})
+	view.Pickers = []picker{{"Unit", unitIndex, unitChoices}}
+	view.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: army.point})}}
+	if _, ok := game.hero(unitIndex); ok {
+		view.Links = append(view.Links, link{"Edit hero", pageURL(selection{Tab: "heroes", Index: unitIndex})})
 	}
-	a := s.unit(i)
-	p.Detail = fmt.Sprintf("%s · Level %d", s.unitLabel(i), s.i8(a+12))
+	offset := game.unit(unitIndex)
+	view.Detail = fmt.Sprintf("%s · Level %d", game.unitLabel(unitIndex), game.i8(offset+12))
 	location := group{Title: "Stack destination", Hint: "Relocates all units and clears their current orders. Friendly stacks at the destination merge up to nine units.", Fields: []field{
-		dropdown("Destination plane", "plane", g.Plane, indexedOptions(planes)), integer("Destination X", "x", g.X, 0, width-1), integer("Destination Y", "y", g.Y, 0, height-1),
+		dropdown("Destination plane", "plane", army.Plane, indexedOptions(planes)), integer("Destination X", "x", army.X, 0, width-1), integer("Destination Y", "y", army.Y, 0, height-1),
 	}}
-	moves := max(0, s.i8(a+4))
+	moves := max(0, game.i8(offset+4))
 	detail := group{Title: "Unit details", Hint: fmt.Sprintf("Maximum movement in this save: %d half points.", moves)}
-	experience, allowXP := xpField(s, i)
+	experience, allowXP := xpField(game, unitIndex)
 	if allowXP {
 		detail.Fields = append(detail.Fields, experience)
 	}
-	detail.Fields = append(detail.Fields, integer("Damage taken", "damage", s.i8(a+17), 0, 127), integer("Movement left (half points)", "moves", s.i8(a+8), 0, moves))
-	p.Forms = []editForm{
-		{"stack", "Relocate stack", []group{location}, func(draft *save, in inputs) error {
-			return draft.moveStack(i, point{in.nums["plane"], in.nums["x"], in.nums["y"]})
+	detail.Fields = append(detail.Fields, integer("Damage taken", "damage", game.i8(offset+17), 0, 127), integer("Movement left (half points)", "moves", game.i8(offset+8), 0, moves))
+	view.Forms = []editForm{
+		{"stack", "Relocate stack", []group{location}, func(draft *save, values inputs) error {
+			return draft.moveStack(unitIndex, point{values.nums["plane"], values.nums["x"], values.nums["y"]})
 		}},
-		{"unit", "Apply unit", []group{detail}, func(draft *save, in inputs) error {
-			draft.put8(a+17, in.nums["damage"])
-			draft.put8(a+8, in.nums["moves"])
+		{"unit", "Apply unit", []group{detail}, func(draft *save, values inputs) error {
+			draft.put8(offset+17, values.nums["damage"])
+			draft.put8(offset+8, values.nums["moves"])
 			if allowXP {
-				return draft.setExperience(i, in.nums["xp"])
+				return draft.setExperience(unitIndex, values.nums["xp"])
 			}
 			return nil
 		}},
 	}
 }
 
-func (p *page) heroes(s *save) {
-	p.Title = "Active heroes"
+func (view *page) heroes(game *save) {
+	view.Title = "Active heroes"
 	var records []ownedRecord
-	for i := range s.units {
-		if h, ok := s.hero(i); ok {
-			records = append(records, ownedRecord{i, h.Owner, s.unitLabel(i)})
+	for i := range game.units {
+		if hired, ok := game.hero(i); ok {
+			records = append(records, ownedRecord{i, hired.Owner, game.unitLabel(i)})
 		}
 	}
-	i := p.filterRecords(s, records, p.Selection.Index)
-	p.Selection.Index = i
-	if i < 0 {
-		p.Hint = "No hired heroes with a linked unit for " + s.wizardName(p.Selection.Owner) + "."
+	unitIndex := view.filterRecords(game, records, view.Selection.Index)
+	view.Selection.Index = unitIndex
+	if unitIndex < 0 {
+		view.Hint = "No hired heroes with a linked unit for " + game.wizardName(view.Selection.Owner) + "."
 		return
 	}
-	h, _ := s.hero(i)
-	p.Links = []link{{"Show in army", pageURL(selection{Tab: "armies", Index: i})}}
-	experience, _ := xpField(s, i)
-	basic := group{Fields: []field{textField("Name", "name", s.name(h.Roster+2, 14), 13), experience, integer("Casting skill", "skill", s.i8(h.Stats+6), 0, 127)}}
+	hired, _ := game.hero(unitIndex)
+	view.Links = []link{{"Show in army", pageURL(selection{Tab: "armies", Index: unitIndex})}}
+	experience, _ := xpField(game, unitIndex)
+	basic := group{Fields: []field{textField("Name", "name", game.name(hired.Roster+2, 14), 13), experience, integer("Casting skill", "skill", game.i8(hired.Stats+6), 0, 127)}}
 	traits := group{Title: "Abilities"}
-	before := s.u32(h.Stats + 2)
-	for _, o := range abilities {
-		traits.Fields = append(traits.Fields, checkbox(o.Label, o.Label, before&(uint32(1)<<o.Value) != 0))
+	before := game.u32(hired.Stats + 2)
+	for _, choice := range abilities {
+		traits.Fields = append(traits.Fields, checkbox(choice.Label, choice.Label, before&(uint32(1)<<choice.Value) != 0))
 	}
-	p.Forms = []editForm{{"hero", "Apply hero", []group{basic, traits}, func(draft *save, in inputs) error {
-		if err := draft.setName(h.Roster+2, 14, in.texts["name"]); err != nil {
+	view.Forms = []editForm{{"hero", "Apply hero", []group{basic, traits}, func(draft *save, values inputs) error {
+		if err := draft.setName(hired.Roster+2, 14, values.texts["name"]); err != nil {
 			return err
 		}
-		if err := draft.setExperience(i, in.nums["xp"]); err != nil {
+		if err := draft.setExperience(unitIndex, values.nums["xp"]); err != nil {
 			return err
 		}
-		draft.put8(h.Stats+6, in.nums["skill"])
+		draft.put8(hired.Stats+6, values.nums["skill"])
 		bits := before
-		for _, o := range abilities {
-			mask := uint32(1) << o.Value
-			if in.nums[o.Label] != 0 {
+		for _, choice := range abilities {
+			mask := uint32(1) << choice.Value
+			if values.nums[choice.Label] != 0 {
 				bits |= mask
 			} else {
 				bits &^= mask
 			}
 		}
-		draft.put32(h.Stats+2, bits)
+		draft.put32(hired.Stats+2, bits)
 		return nil
 	}}}
 }

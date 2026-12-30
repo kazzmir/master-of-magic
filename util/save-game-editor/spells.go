@@ -69,15 +69,15 @@ const (
 
 type knownSpells [len(spellNames)]bool
 
-func (s *save) knowsSpell(wizard, index int) bool {
-	return s.u8(s.wizard(wizard)+wizardSpellLibrary+index) == spellKnown
+func (game *save) knowsSpell(wizard, index int) bool {
+	return game.u8(game.wizard(wizard)+wizardSpellLibrary+index) == spellKnown
 }
 
-func (s *save) setKnownSpells(wizard int, known knownSpells) {
-	a := s.wizard(wizard)
+func (game *save) setKnownSpells(wizard int, known knownSpells) {
+	offset := game.wizard(wizard)
 	var learned [len(spellNames) + 1]bool // Indexed by the one-based DOS spell ID.
 	for index, checked := range known {
-		if checked == s.knowsSpell(wizard, index) {
+		if checked == game.knowsSpell(wizard, index) {
 			continue // Preserve unknown, knowable, or researchable states unless changed.
 		}
 		state := spellKnowable // Removed spells can be researched again.
@@ -85,7 +85,7 @@ func (s *save) setKnownSpells(wizard int, known knownSpells) {
 			state = spellKnown
 			learned[index+1] = true
 		}
-		s.put8(a+wizardSpellLibrary+index, state)
+		game.put8(offset+wizardSpellLibrary+index, state)
 	}
 	isNew := func(id int) bool { return id > 0 && id < len(learned) && learned[id] }
 
@@ -94,7 +94,7 @@ func (s *save) setKnownSpells(wizard int, known knownSpells) {
 	var remaining [researchSlots]int
 	count, removed := 0, false
 	for i := range researchSlots {
-		id := s.u16(a + wizardResearchSlots + 2*i)
+		id := game.u16(offset + wizardResearchSlots + 2*i)
 		if isNew(id) {
 			removed = true
 		} else if id != 0 {
@@ -104,15 +104,15 @@ func (s *save) setKnownSpells(wizard int, known knownSpells) {
 	}
 	if removed {
 		for i, id := range remaining {
-			s.put16(a+wizardResearchSlots+2*i, id)
+			game.put16(offset+wizardResearchSlots+2*i, id)
 		}
 	}
-	current := s.i16(a + wizardResearchTarget)
+	current := game.i16(offset + wizardResearchTarget)
 	if current < 0 {
 		current = -current // Some saves have a pending research-selection marker.
 	}
 	if isNew(current) {
-		s.put16(a+wizardResearchTarget, 0)
-		s.put16(a+wizardResearchLeft, 0)
+		game.put16(offset+wizardResearchTarget, 0)
+		game.put16(offset+wizardResearchLeft, 0)
 	}
 }

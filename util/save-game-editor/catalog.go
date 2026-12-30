@@ -119,9 +119,9 @@ var planes = []string{"Arcanus", "Myrror"}
 var banners = []string{"Blue", "Green", "Purple", "Red", "Yellow"}
 var colors = []string{"#6cbdff", "#a3e676", "#d2a6ff", "#ff8f81", "#ffe289", "#ddcbb0"}
 
-func lookup(names []string, i int, fallback string) string {
-	if i >= 0 && i < len(names) {
-		return names[i]
+func lookup(names []string, index int, fallback string) string {
+	if index >= 0 && index < len(names) {
+		return names[index]
 	}
 	return fallback
 }
@@ -151,10 +151,10 @@ type terrain struct {
 var unknownTerrain = terrain{"Unknown", "#665972", false}
 var terrainTable = func() [770]terrain {
 	var table [770]terrain
-	put := func(t terrain, ranges ...int) {
+	put := func(kind terrain, ranges ...int) {
 		for i := 0; i < len(ranges); i += 2 {
 			for id := ranges[i]; id <= ranges[i+1]; id++ {
-				table[id] = t
+				table[id] = kind
 			}
 		}
 	}
@@ -185,8 +185,8 @@ func terrainAt(id int) terrain {
 
 func paintable(id int) bool {
 	name := terrainAt(id).name
-	for _, p := range paints {
-		if p.name == name {
+	for _, variant := range paints {
+		if variant.name == name {
 			return true
 		}
 	}

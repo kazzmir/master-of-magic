@@ -38,37 +38,46 @@ func loadSave(data []byte) (*save, error) {
 	if len(data) != saveSize {
 		return nil, fmt.Errorf("expected an uncompressed 123,300-byte DOS .GAM file; got %d bytes", len(data))
 	}
-	s := &save{data: bytes.Clone(data)}
-	s.players, s.cities, s.units, s.turn = s.u16(oGame), s.u16(oGame+8), s.u16(oGame+10), s.u16(oGame+12)
-	if s.players < 1 || s.players > 5 || s.cities > 100 || s.units > 1009 {
+	game := &save{data: bytes.Clone(data)}
+	game.players, game.cities, game.units, game.turn = game.u16(oGame), game.u16(oGame+8), game.u16(oGame+10), game.u16(oGame+12)
+	if game.players < 1 || game.players > 5 || game.cities > 100 || game.units > 1009 {
 		return nil, fmt.Errorf("invalid wizard, city, or unit count in DOS save")
 	}
-	return s, nil
+	return game, nil
 }
 
-func (s *save) clone() *save          { next := *s; next.data = bytes.Clone(s.data); return &next }
-func (s *save) u8(a int) int          { return int(s.data[a]) }
-func (s *save) i8(a int) int          { return int(int8(s.data[a])) }
-func (s *save) u16(a int) int         { return int(binary.LittleEndian.Uint16(s.data[a:])) }
-func (s *save) i16(a int) int         { return int(int16(s.u16(a))) }
-func (s *save) u32(a int) uint32      { return binary.LittleEndian.Uint32(s.data[a:]) }
-func (s *save) put8(a, n int)         { s.data[a] = byte(n) }
-func (s *save) put16(a, n int)        { binary.LittleEndian.PutUint16(s.data[a:], uint16(n)) }
-func (s *save) put32(a int, n uint32) { binary.LittleEndian.PutUint32(s.data[a:], n) }
-func (s *save) wizard(i int) int      { return oWizard + i*1224 }
-func (s *save) city(i int) int        { return oCity + i*114 }
-func (s *save) unit(i int) int        { return oUnit + i*32 }
+func (game *save) clone() *save {
+	next := *game
+	next.data = bytes.Clone(game.data)
+	return &next
+}
 
-func (s *save) name(a, length int) string {
+func (game *save) u8(offset int) int      { return int(game.data[offset]) }
+func (game *save) i8(offset int) int      { return int(int8(game.data[offset])) }
+func (game *save) u16(offset int) int     { return int(binary.LittleEndian.Uint16(game.data[offset:])) }
+func (game *save) i16(offset int) int     { return int(int16(game.u16(offset))) }
+func (game *save) u32(offset int) uint32  { return binary.LittleEndian.Uint32(game.data[offset:]) }
+func (game *save) put8(offset, value int) { game.data[offset] = byte(value) }
+func (game *save) put16(offset, value int) {
+	binary.LittleEndian.PutUint16(game.data[offset:], uint16(value))
+}
+func (game *save) put32(offset int, value uint32) {
+	binary.LittleEndian.PutUint32(game.data[offset:], value)
+}
+func (game *save) wizard(index int) int { return oWizard + index*1224 }
+func (game *save) city(index int) int   { return oCity + index*114 }
+func (game *save) unit(index int) int   { return oUnit + index*32 }
+
+func (game *save) name(offset, length int) string {
 	var out strings.Builder
-	for _, ch := range s.data[a : a+length] {
+	for _, character := range game.data[offset : offset+length] {
 		switch {
-		case ch == 0:
+		case character == 0:
 			return out.String()
-		case ch >= 128:
-			out.WriteRune(cp437[int(ch)-128])
-		case ch >= 32 && ch < 127:
-			out.WriteByte(ch)
+		case character >= 128:
+			out.WriteRune(cp437[int(character)-128])
+		case character >= 32 && character < 127:
+			out.WriteByte(character)
 		default:
 			out.WriteRune('�')
 		}
@@ -76,129 +85,131 @@ func (s *save) name(a, length int) string {
 	return out.String()
 }
 
-func (s *save) setName(a, length int, name string) error {
-	if s.name(a, length) == name {
+func (game *save) setName(offset, length int, name string) error {
+	if game.name(offset, length) == name {
 		return nil
 	}
 	var data []byte
-	for _, ch := range name {
-		if ch >= 32 && ch < 127 {
-			data = append(data, byte(ch))
+	for _, character := range name {
+		if character >= 32 && character < 127 {
+			data = append(data, byte(character))
 			continue
 		}
-		i := slices.Index(cp437, ch)
-		if i < 0 {
+		index := slices.Index(cp437, character)
+		if index < 0 {
 			return fmt.Errorf("names must use DOS code page 437 characters")
 		}
-		data = append(data, byte(i+128))
+		data = append(data, byte(index+128))
 	}
 	if len(data) >= length || strings.TrimSpace(name) == "" {
 		return fmt.Errorf("enter a name of 1–%d DOS characters", length-1)
 	}
-	copy(s.data[a:], data)
-	s.data[a+len(data)] = 0
+	copy(game.data[offset:], data)
+	game.data[offset+len(data)] = 0
 	return nil
 }
 
-func (s *save) wizardName(i int) string {
-	if i == 5 {
+func (game *save) wizardName(wizardIndex int) string {
+	if wizardIndex == 5 {
 		return "Neutral"
 	}
-	if i >= 0 && i < 5 {
-		if name := s.name(s.wizard(i)+1, 20); name != "" {
+	if wizardIndex >= 0 && wizardIndex < 5 {
+		if name := game.name(game.wizard(wizardIndex)+1, 20); name != "" {
 			return name
 		}
 	}
-	return fmt.Sprintf("Wizard %d", i)
+	return fmt.Sprintf("Wizard %d", wizardIndex)
 }
 
-func (s *save) cityName(i int) string {
-	if name := s.name(s.city(i), 14); name != "" {
+func (game *save) cityName(cityIndex int) string {
+	if name := game.name(game.city(cityIndex), 14); name != "" {
 		return name
 	}
-	return fmt.Sprintf("City %d", i)
+	return fmt.Sprintf("City %d", cityIndex)
 }
 
 type point struct{ Plane, X, Y int }
 
-func (p point) valid() bool {
-	return p.Plane >= 0 && p.Plane < 2 && p.X >= 0 && p.X < width && p.Y >= 0 && p.Y < height
+func (location point) valid() bool {
+	return location.Plane >= 0 && location.Plane < 2 && location.X >= 0 && location.X < width && location.Y >= 0 && location.Y < height
 }
-func (p point) index() int { return p.Plane*area + p.Y*width + p.X }
-func (p point) String() string {
-	return fmt.Sprintf("%s · (%d, %d)", lookup(planes, p.Plane, "Unknown plane"), p.X, p.Y)
+func (location point) index() int { return location.Plane*area + location.Y*width + location.X }
+func (location point) String() string {
+	return fmt.Sprintf("%s · (%d, %d)", lookup(planes, location.Plane, "Unknown plane"), location.X, location.Y)
 }
-func (s *save) position(a int) point { return point{s.u8(a + 2), s.u8(a), s.u8(a + 1)} }
+func (game *save) position(offset int) point {
+	return point{game.u8(offset + 2), game.u8(offset), game.u8(offset + 1)}
+}
 
 type tile struct{ ID, Bonus, Flags int }
 
-func (s *save) tile(p point) tile {
-	i := p.index()
-	return tile{s.u16(oTerrain + 2*i), s.u8(oBonus + i), s.u8(oFlags + i)}
+func (game *save) tile(location point) tile {
+	index := location.index()
+	return tile{game.u16(oTerrain + 2*index), game.u8(oBonus + index), game.u8(oFlags + index)}
 }
 
-func (s *save) setTile(p point, id, bonus int, corrupted bool) error {
-	if !p.valid() {
+func (game *save) setTile(location point, id, bonus int, corrupted bool) error {
+	if !location.valid() {
 		return fmt.Errorf("invalid tile coordinates")
 	}
-	i, old := p.index(), s.tile(p)
+	index, old := location.index(), game.tile(location)
 	if id != old.ID {
-		idx := slices.IndexFunc(paints, func(t paint) bool { return t.id == id })
-		if idx < 0 || !paintable(old.ID) {
+		variantIndex := slices.IndexFunc(paints, func(variant paint) bool { return variant.id == id })
+		if variantIndex < 0 || !paintable(old.ID) {
 			return fmt.Errorf("only ordinary land terrain can be repainted")
 		}
-		s.put16(oTerrain+2*i, id)
+		game.put16(oTerrain+2*index, id)
 		if old.Flags&0x18 == 0 {
-			start := oCosts + p.Plane*6*area + i%area
-			for mode, cost := range paints[idx].costs {
-				s.put8(start+mode*area, cost)
+			start := oCosts + location.Plane*6*area + index%area
+			for mode, cost := range paints[variantIndex].costs {
+				game.put8(start+mode*area, cost)
 			}
 		}
 	}
 	if bonus != old.Bonus {
-		if !slices.ContainsFunc(resources, func(o option) bool { return o.Value == bonus }) {
+		if !slices.ContainsFunc(resources, func(resource option) bool { return resource.Value == bonus }) {
 			return fmt.Errorf("unknown resource")
 		}
-		s.put8(oBonus+i, bonus)
+		game.put8(oBonus+index, bonus)
 	}
 	flags := old.Flags &^ 0x20
 	if corrupted {
 		flags |= 0x20
 	}
-	s.put8(oFlags+i, flags)
+	game.put8(oFlags+index, flags)
 	return nil
 }
 
-func (s *save) setPopulation(i, pop, growth, farmers int) error {
-	a := s.city(i)
-	old, oldFarmers := s.u8(a+20), s.u8(a+21)
-	if pop != old {
-		if old == 0 || pop < 1 || pop > 25 {
+func (game *save) setPopulation(cityIndex, population, growth, farmers int) error {
+	offset := game.city(cityIndex)
+	old, oldFarmers := game.u8(offset+20), game.u8(offset+21)
+	if population != old {
+		if old == 0 || population < 1 || population > 25 {
 			return fmt.Errorf("city population must be 1–25 thousands; converting outposts is not supported")
 		}
-		s.put8(a+20, pop)
-		s.put8(a+19, min(5, (pop+3)/4))
+		game.put8(offset+20, population)
+		game.put8(offset+19, min(5, (population+3)/4))
 	}
-	if growth != s.i16(a+24) {
+	if growth != game.i16(offset+24) {
 		if (old == 0 && (growth < 1 || growth > 9)) || (old != 0 && (growth < -99 || growth > 99)) {
 			return fmt.Errorf("invalid growth progress")
 		}
-		s.put16(a+24, growth)
+		game.put16(offset+24, growth)
 	}
-	if pop != old || farmers != oldFarmers {
-		if pop < old && farmers == oldFarmers {
-			farmers = min(pop, farmers)
+	if population != old || farmers != oldFarmers {
+		if population < old && farmers == oldFarmers {
+			farmers = min(population, farmers)
 		}
-		if farmers < 0 || farmers > pop {
+		if farmers < 0 || farmers > population {
 			return fmt.Errorf("farmer count cannot exceed population")
 		}
-		s.put8(a+21, farmers)
+		game.put8(offset+21, farmers)
 	}
 	return nil
 }
 
-func (s *save) setBuildings(i int, states [36]int) error {
-	a, count, maintenance := s.city(i), 0, 0
+func (game *save) setBuildings(cityIndex int, states [36]int) error {
+	offset, count, maintenance := game.city(cityIndex), 0, 0
 	present := func(state int) int {
 		if state == 0 || state == 1 {
 			return 1
@@ -206,27 +217,27 @@ func (s *save) setBuildings(i int, states [36]int) error {
 		return 0
 	}
 	for id := 3; id < len(states); id++ {
-		old, state := s.i8(a+31+id), states[id]
+		old, state := game.i8(offset+31+id), states[id]
 		if old == state {
 			continue
 		}
-		if state < -1 || state > 2 || s.u8(a+20) == 0 {
+		if state < -1 || state > 2 || game.u8(offset+20) == 0 {
 			return fmt.Errorf("invalid building state for this city")
 		}
 		delta := present(state) - present(old)
 		count += delta
 		maintenance += delta * upkeep[id]
-		s.put8(a+31+id, state)
-		if delta > 0 && s.i16(a+28) == id {
-			s.put16(a+28, 1) // Trade Goods
-			s.put16(a+94, 0)
+		game.put8(offset+31+id, state)
+		if delta > 0 && game.i16(offset+28) == id {
+			game.put16(offset+28, 1) // Trade Goods
+			game.put16(offset+94, 0)
 		}
 	}
 	if count != 0 {
-		s.put8(a+30, min(33, max(0, s.u8(a+30)+count)))
+		game.put8(offset+30, min(33, max(0, game.u8(offset+30)+count)))
 	}
 	if maintenance != 0 {
-		s.put8(a+97, min(255, max(0, s.u8(a+97)+maintenance)))
+		game.put8(offset+97, min(255, max(0, game.u8(offset+97)+maintenance)))
 	}
 	return nil
 }
@@ -237,59 +248,59 @@ type stack struct {
 	Units []int
 }
 
-func (s *save) stacks() []stack {
+func (game *save) stacks() []stack {
 	type key struct {
 		point
 		owner int
 	}
-	lookup := make(map[key]int)
+	stackIndexes := make(map[key]int)
 	var stacks []stack
-	for i := range s.units {
-		a := s.unit(i)
-		p, owner := s.position(a), s.u8(a+3)
-		if !p.valid() || owner > 5 {
+	for i := range game.units {
+		offset := game.unit(i)
+		location, owner := game.position(offset), game.u8(offset+3)
+		if !location.valid() || owner > 5 {
 			continue
 		}
-		k := key{p, owner}
-		j, ok := lookup[k]
+		stackKey := key{location, owner}
+		stackIndex, ok := stackIndexes[stackKey]
 		if !ok {
-			j = len(stacks)
-			lookup[k] = j
-			stacks = append(stacks, stack{point: p, Owner: owner})
+			stackIndex = len(stacks)
+			stackIndexes[stackKey] = stackIndex
+			stacks = append(stacks, stack{point: location, Owner: owner})
 		}
-		stacks[j].Units = append(stacks[j].Units, i)
+		stacks[stackIndex].Units = append(stacks[stackIndex].Units, i)
 	}
 	return stacks
 }
 
-func (s *save) moveStack(selected int, to point) error {
+func (game *save) moveStack(selected int, to point) error {
 	if !to.valid() {
 		return fmt.Errorf("invalid destination coordinates")
 	}
-	stacks := s.stacks()
-	i := slices.IndexFunc(stacks, func(g stack) bool { return slices.Contains(g.Units, selected) })
-	if i < 0 {
+	stacks := game.stacks()
+	stackIndex := slices.IndexFunc(stacks, func(candidate stack) bool { return slices.Contains(candidate.Units, selected) })
+	if stackIndex < 0 {
 		return fmt.Errorf("stack not found")
 	}
-	g := stacks[i]
-	if g.point == to {
+	army := stacks[stackIndex]
+	if army.point == to {
 		return nil
 	}
-	for _, i := range g.Units {
-		if s.i16(s.unit(i)+20) != 0 {
+	for _, i := range army.Units {
+		if game.i16(game.unit(i)+20) != 0 {
 			return fmt.Errorf("move this stack out of its plane tower in the game first")
 		}
 	}
-	fromTerrain, toTerrain := terrainAt(s.tile(g.point).ID), terrainAt(s.tile(to).ID)
+	fromTerrain, toTerrain := terrainAt(game.tile(army.point).ID), terrainAt(game.tile(to).ID)
 	if fromTerrain.name == "Unknown" || toTerrain.name == "Unknown" || fromTerrain.water != toTerrain.water {
 		return fmt.Errorf("relocate a stack to the same surface (land or water)")
 	}
-	count := len(g.Units)
+	count := len(army.Units)
 	for _, other := range stacks {
 		if other.point != to {
 			continue
 		}
-		if other.Owner != g.Owner {
+		if other.Owner != army.Owner {
 			return fmt.Errorf("destination has a hostile stack")
 		}
 		count += len(other.Units)
@@ -297,40 +308,40 @@ func (s *save) moveStack(selected int, to point) error {
 	if count > 9 {
 		return fmt.Errorf("a stack cannot contain more than nine units")
 	}
-	for i := range s.cities {
-		a := s.city(i)
-		if s.position(a+15) == to && s.u8(a+18) != g.Owner {
+	for i := range game.cities {
+		offset := game.city(i)
+		if game.position(offset+15) == to && game.u8(offset+18) != army.Owner {
 			return fmt.Errorf("destination has a hostile city")
 		}
 	}
-	for _, i := range g.Units {
-		a := s.unit(i)
-		copy(s.data[a:], []byte{byte(to.X), byte(to.Y), byte(to.Plane)})
-		clear(s.data[a+9 : a+12]) // destination coordinates and current order
-		s.put8(a+7, 0)            // finished
-		s.put8(a+16, 0)           // move failed
+	for _, i := range army.Units {
+		offset := game.unit(i)
+		copy(game.data[offset:], []byte{byte(to.X), byte(to.Y), byte(to.Plane)})
+		clear(game.data[offset+9 : offset+12]) // destination coordinates and current order
+		game.put8(offset+7, 0)                 // finished
+		game.put8(offset+16, 0)                // move failed
 	}
 	return nil
 }
 
 type hero struct{ Owner, Type, Roster, Stats int }
 
-func (s *save) hero(i int) (hero, bool) {
-	a := s.unit(i)
-	owner, kind, slot := s.u8(a+3), s.u8(a+5), s.i8(a+6)
+func (game *save) hero(unitIndex int) (hero, bool) {
+	offset := game.unit(unitIndex)
+	owner, kind, slot := game.u8(offset+3), game.u8(offset+5), game.i8(offset+6)
 	if owner > 5 || kind >= 35 || slot < 0 || slot >= 6 {
 		return hero{}, false
 	}
-	roster := s.wizard(owner) + 118 + slot*28
-	return hero{owner, kind, roster, (owner*35 + kind) * 12}, s.i16(roster) == i
+	roster := game.wizard(owner) + 118 + slot*28
+	return hero{owner, kind, roster, (owner*35 + kind) * 12}, game.i16(roster) == unitIndex
 }
 
-func (s *save) setExperience(i, value int) error {
-	a := s.unit(i)
-	if value == s.i16(a+14) {
+func (game *save) setExperience(unitIndex, value int) error {
+	offset := game.unit(unitIndex)
+	if value == game.i16(offset+14) {
 		return nil
 	}
-	kind, owner := s.u8(a+5), s.u8(a+3)
+	kind, owner := game.u8(offset+5), game.u8(offset+3)
 	if kind >= 154 || owner > 5 {
 		return fmt.Errorf("this unit does not gain experience")
 	}
@@ -341,28 +352,28 @@ func (s *save) setExperience(i, value int) error {
 	if value < 0 || value > cap {
 		return fmt.Errorf("experience must be between 0 and %d", cap)
 	}
-	s.put16(a+14, value)
+	game.put16(offset+14, value)
 	rank := 0
 	for i, threshold := range xp {
 		if value >= threshold {
 			rank = i
 		}
 	}
-	enchantment := s.u32(a + 24)
+	enchantment := game.u32(offset + 24)
 	if enchantment&0x01000000 != 0 {
 		if rank >= 3 {
-			s.put32(a+24, enchantment&^0x01000000)
+			game.put32(offset+24, enchantment&^0x01000000)
 		} else {
 			rank = 3
 		}
 	}
-	w := s.wizard(owner)
-	if s.i8(w+0x65) > 0 {
+	wizardOffset := game.wizard(owner)
+	if game.i8(wizardOffset+0x65) > 0 {
 		rank++
 	}
-	if s.u8(w+0x482+0x11) != 0 && s.u8(a+23)&0x20 == 0 {
+	if game.u8(wizardOffset+0x482+0x11) != 0 && game.u8(offset+23)&0x20 == 0 {
 		rank++
 	}
-	s.put8(a+12, min(8, rank))
+	game.put8(offset+12, min(8, rank))
 	return nil
 }

@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 
 var layout = template.Must(template.New("index.html").Funcs(template.FuncMap{
-	"add": func(a, b int) int { return a + b }, "min": func(a, b int) int { return min(a, b) }, "max": func(a, b int) int { return max(a, b) },
+	"add": func(left, right int) int { return left + right }, "min": func(left, right int) int { return min(left, right) }, "max": func(left, right int) int { return max(left, right) },
 }).ParseFS(assets, "index.html"))
 
 const historyLimit = 32
@@ -54,57 +54,57 @@ func newEditor(host string) *editor {
 func main() {
 	port := flag.Int("port", 8080, "localhost HTTP port (0 chooses a free port)")
 	flag.Parse()
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer ln.Close()
-	app := newEditor(ln.Addr().String())
+	defer listener.Close()
+	app := newEditor(listener.Addr().String())
 	fmt.Printf("Open http://%s/ in your browser. Press Ctrl+C to stop.\n", app.host)
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second}
-	log.Fatal(server.Serve(ln))
+	log.Fatal(server.Serve(listener))
 }
 
-func parseSelection(q url.Values, fallback point) selection {
-	n := func(key string, def int) int {
-		if v, err := strconv.Atoi(q.Get(key)); err == nil {
-			return v
+func parseSelection(query url.Values, fallback point) selection {
+	readInt := func(key string, fallbackValue int) int {
+		if value, err := strconv.Atoi(query.Get(key)); err == nil {
+			return value
 		}
-		return def
+		return fallbackValue
 	}
-	owner, err := strconv.Atoi(q.Get("owner"))
+	owner, err := strconv.Atoi(query.Get("owner"))
 	return selection{
-		Tab:      q.Get("tab"),
-		Index:    n("i", -1),
-		Tile:     point{n("plane", fallback.Plane), n("x", fallback.X), n("y", fallback.Y)},
+		Tab:      query.Get("tab"),
+		Index:    readInt("i", -1),
+		Tile:     point{readInt("plane", fallback.Plane), readInt("x", fallback.X), readInt("y", fallback.Y)},
 		Owner:    owner,
 		HasOwner: err == nil,
 	}
 }
 
-func safeReturn(s *save, raw string) selection {
+func safeReturn(game *save, raw string) selection {
 	// Keep all post-edit navigation inside the editor.
-	u, err := url.ParseRequestURI(raw)
-	fallback := firstPoint(s)
-	if err != nil || u.Path != "/" {
+	target, err := url.ParseRequestURI(raw)
+	fallback := firstPoint(game)
+	if err != nil || target.Path != "/" {
 		return selection{Tab: "map", Tile: fallback}
 	}
-	return parseSelection(u.Query(), fallback)
+	return parseSelection(target.Query(), fallback)
 }
 
-func (e *editor) show(w http.ResponseWriter, sel selection, code int, failure string) {
-	e.render(w, sel, code, failure, false)
+func (app *editor) show(response http.ResponseWriter, selected selection, code int, failure string) {
+	app.render(response, selected, code, failure, false)
 }
 
-func (e *editor) render(w http.ResponseWriter, sel selection, code int, failure string, tilePanel bool) {
-	s := screen{Sections: sections, Token: e.token, Version: e.version, Filename: e.filename, Notice: e.notice, Error: failure}
-	if e.current != nil {
-		cur := e.current
-		s.page = makePage(cur, sel, !tilePanel)
-		s.Loaded, s.Changed = true, !bytes.Equal(cur.data, e.downloaded.data)
-		s.Undo, s.Redo = len(e.history) > 0, len(e.redo) > 0
-		s.Turn, s.Players, s.Cities, s.Units = cur.turn, cur.players, cur.cities, cur.units
-		s.ReturnTo = pageURL(s.Selection)
+func (app *editor) render(response http.ResponseWriter, selected selection, code int, failure string, tilePanel bool) {
+	model := screen{Sections: sections, Token: app.token, Version: app.version, Filename: app.filename, Notice: app.notice, Error: failure}
+	if app.current != nil {
+		current := app.current
+		model.page = makePage(current, selected, !tilePanel)
+		model.Loaded, model.Changed = true, !bytes.Equal(current.data, app.downloaded.data)
+		model.Undo, model.Redo = len(app.history) > 0, len(app.redo) > 0
+		model.Turn, model.Players, model.Cities, model.Units = current.turn, current.players, current.cities, current.units
+		model.ReturnTo = pageURL(model.Selection)
 	}
 	// Render before writing response headers so template failures remain proper errors.
 	var out bytes.Buffer
@@ -112,113 +112,113 @@ func (e *editor) render(w http.ResponseWriter, sel selection, code int, failure 
 	if tilePanel {
 		name = "tile-panel"
 	}
-	if err := layout.ExecuteTemplate(&out, name, s); err != nil {
+	if err := layout.ExecuteTemplate(&out, name, model); err != nil {
 		log.Printf("render: %v", err)
-		http.Error(w, "Could not render the editor", http.StatusInternalServerError)
+		http.Error(response, "Could not render the editor", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(code)
-	_, _ = out.WriteTo(w)
+	response.Header().Set("Content-Type", "text/html; charset=utf-8")
+	response.WriteHeader(code)
+	_, _ = out.WriteTo(response)
 }
 
-func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	_, port, _ := net.SplitHostPort(e.host)
+func (app *editor) ServeHTTP(response http.ResponseWriter, request *http.Request) {
+	_, port, _ := net.SplitHostPort(app.host)
 	// Accept the conventional localhost alias without accepting arbitrary
 	// domains that happen to resolve to the loopback listener.
-	if r.Host != e.host && !strings.EqualFold(r.Host, net.JoinHostPort("localhost", port)) {
-		http.Error(w, "Open the localhost address printed by the editor", http.StatusForbidden)
+	if request.Host != app.host && !strings.EqualFold(request.Host, net.JoinHostPort("localhost", port)) {
+		http.Error(response, "Open the localhost address printed by the editor", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
+	response.Header().Set("Cache-Control", "no-store")
 	const policy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; "
-	w.Header().Set("Content-Security-Policy", policy+"script-src 'self'; frame-src 'self'; frame-ancestors 'none'")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Method == http.MethodGet {
-		assetType := map[string]string{"/style.css": "text/css", "/shift-hover.js": "text/javascript"}[r.URL.Path]
+	response.Header().Set("Content-Security-Policy", policy+"script-src 'self'; frame-src 'self'; frame-ancestors 'none'")
+	response.Header().Set("X-Content-Type-Options", "nosniff")
+	if request.Method == http.MethodGet {
+		assetType := map[string]string{"/style.css": "text/css", "/shift-hover.js": "text/javascript"}[request.URL.Path]
 		if assetType != "" {
-			data, _ := assets.ReadFile(strings.TrimPrefix(r.URL.Path, "/"))
-			w.Header().Set("Content-Type", assetType+"; charset=utf-8")
-			_, _ = w.Write(data)
+			data, _ := assets.ReadFile(strings.TrimPrefix(request.URL.Path, "/"))
+			response.Header().Set("Content-Type", assetType+"; charset=utf-8")
+			_, _ = response.Write(data)
 			return
 		}
 	}
-	if r.URL.Path != "/" && r.URL.Path != "/tile" {
-		http.NotFound(w, r)
+	if request.URL.Path != "/" && request.URL.Path != "/tile" {
+		http.NotFound(response, request)
 		return
 	}
 
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if r.URL.Path == "/tile" {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	if request.URL.Path == "/tile" {
+		if request.Method != http.MethodGet {
+			response.Header().Set("Allow", "GET")
+			http.Error(response, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", policy+"frame-ancestors 'self'")
+		response.Header().Set("Content-Security-Policy", policy+"frame-ancestors 'self'")
 		var fallback point
-		if e.current != nil {
-			fallback = firstPoint(e.current)
+		if app.current != nil {
+			fallback = firstPoint(app.current)
 		}
-		sel := parseSelection(r.URL.Query(), fallback)
-		sel.Tab = "map"
-		e.render(w, sel, http.StatusOK, "", true)
+		selected := parseSelection(request.URL.Query(), fallback)
+		selected.Tab = "map"
+		app.render(response, selected, http.StatusOK, "", true)
 		return
 	}
-	switch r.Method {
+	switch request.Method {
 	case http.MethodGet:
 		var fallback point
-		if e.current != nil {
-			fallback = firstPoint(e.current)
+		if app.current != nil {
+			fallback = firstPoint(app.current)
 		}
-		e.show(w, parseSelection(r.URL.Query(), fallback), http.StatusOK, "")
+		app.show(response, parseSelection(request.URL.Query(), fallback), http.StatusOK, "")
 	case http.MethodPost:
-		e.post(w, r)
+		app.post(response, request)
 	default:
-		w.Header().Set("Allow", "GET, POST")
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		response.Header().Set("Allow", "GET, POST")
+		http.Error(response, "Method not allowed", http.StatusMethodNotAllowed)
 	}
 }
 
-func (e *editor) post(w http.ResponseWriter, r *http.Request) {
+func (app *editor) post(response http.ResponseWriter, request *http.Request) {
 	// The upload form is the only multipart form. Other edits use small URL-encoded bodies.
-	multipart := strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+	multipart := strings.HasPrefix(request.Header.Get("Content-Type"), "multipart/form-data")
 	limit := int64(32 << 10)
 	if multipart {
 		limit = saveSize + (16 << 10)
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	request.Body = http.MaxBytesReader(response, request.Body, limit)
 	var err error
 	if multipart {
-		err = r.ParseMultipartForm(limit)
-		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
+		err = request.ParseMultipartForm(limit)
+		if request.MultipartForm != nil {
+			defer request.MultipartForm.RemoveAll()
 		}
 	} else {
-		err = r.ParseForm()
+		err = request.ParseForm()
 	}
 	if err != nil {
-		http.Error(w, "Could not read the form; choose an uncompressed 123,300-byte DOS save", http.StatusBadRequest)
+		http.Error(response, "Could not read the form; choose an uncompressed 123,300-byte DOS save", http.StatusBadRequest)
 		return
 	}
-	data := r.PostForm
-	if data.Get("token") != e.token {
-		http.Error(w, "Invalid editor form token", http.StatusForbidden)
+	data := request.PostForm
+	if data.Get("token") != app.token {
+		http.Error(response, "Invalid editor form token", http.StatusForbidden)
 		return
 	}
 	action := data.Get("action")
-	sel := selection{Tab: "map"}
-	if e.current != nil {
-		sel = safeReturn(e.current, data.Get("return"))
+	selected := selection{Tab: "map"}
+	if app.current != nil {
+		selected = safeReturn(app.current, data.Get("return"))
 	}
-	fail := func(err error) { e.show(w, sel, http.StatusBadRequest, err.Error()) }
-	if data.Get("version") != strconv.FormatUint(e.version, 10) {
-		e.show(w, sel, http.StatusConflict, "This page is out of date. Review the current save and try again.")
+	fail := func(err error) { app.show(response, selected, http.StatusBadRequest, err.Error()) }
+	if data.Get("version") != strconv.FormatUint(app.version, 10) {
+		app.show(response, selected, http.StatusConflict, "This page is out of date. Review the current save and try again.")
 		return
 	}
 	if action == "open" {
-		if e.current != nil && !bytes.Equal(e.current.data, e.downloaded.data) && data.Get("replace") != "1" {
+		if app.current != nil && !bytes.Equal(app.current.data, app.downloaded.data) && data.Get("replace") != "1" {
 			fail(fmt.Errorf("confirm that you want to discard the current save’s undownloaded changes"))
 			return
 		}
@@ -226,7 +226,7 @@ func (e *editor) post(w http.ResponseWriter, r *http.Request) {
 			fail(fmt.Errorf("choose a DOS save file"))
 			return
 		}
-		file, header, err := r.FormFile("savefile")
+		file, header, err := request.FormFile("savefile")
 		if err != nil {
 			fail(fmt.Errorf("choose a DOS save file"))
 			return
@@ -246,72 +246,72 @@ func (e *editor) post(w http.ResponseWriter, r *http.Request) {
 			fail(err)
 			return
 		}
-		e.current, e.downloaded = next, next
-		e.filename = path.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
-		e.history, e.redo = nil, nil
-		e.version++
-		e.notice = "Original save opened."
-		http.Redirect(w, r, pageURL(selection{Tab: "map", Tile: firstPoint(next)}), http.StatusSeeOther)
+		app.current, app.downloaded = next, next
+		app.filename = path.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+		app.history, app.redo = nil, nil
+		app.version++
+		app.notice = "Original save opened."
+		http.Redirect(response, request, pageURL(selection{Tab: "map", Tile: firstPoint(next)}), http.StatusSeeOther)
 		return
 	}
-	if e.current == nil {
+	if app.current == nil {
 		fail(fmt.Errorf("open a save first"))
 		return
 	}
 	switch action {
 	case "download":
-		name := e.filename
+		name := app.filename
 		if strings.EqualFold(path.Ext(name), ".gam") {
 			name = strings.TrimSuffix(name, path.Ext(name))
 		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "-edited.GAM"}))
-		w.Header().Set("Content-Length", strconv.Itoa(saveSize))
-		if _, err := w.Write(e.current.data); err == nil {
-			e.downloaded = e.current
+		response.Header().Set("Content-Type", "application/octet-stream")
+		response.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "-edited.GAM"}))
+		response.Header().Set("Content-Length", strconv.Itoa(saveSize))
+		if _, err := response.Write(app.current.data); err == nil {
+			app.downloaded = app.current
 		}
 		return
 	case "undo":
-		if n := len(e.history); n > 0 {
-			e.redo = append(e.redo, e.current)
-			e.current, e.history = e.history[n-1], e.history[:n-1]
-			e.version++
-			e.notice = "Edit undone."
+		if count := len(app.history); count > 0 {
+			app.redo = append(app.redo, app.current)
+			app.current, app.history = app.history[count-1], app.history[:count-1]
+			app.version++
+			app.notice = "Edit undone."
 		}
 	case "redo":
-		if n := len(e.redo); n > 0 {
-			e.history = append(e.history, e.current)
-			e.current, e.redo = e.redo[n-1], e.redo[:n-1]
-			e.version++
-			e.notice = "Edit redone."
+		if count := len(app.redo); count > 0 {
+			app.history = append(app.history, app.current)
+			app.current, app.redo = app.redo[count-1], app.redo[:count-1]
+			app.version++
+			app.notice = "Edit redone."
 		}
 	default:
-		p := makePage(e.current, sel, false)
-		sel = p.Selection
-		for _, form := range p.Forms {
+		view := makePage(app.current, selected, false)
+		selected = view.Selection
+		for _, form := range view.Forms {
 			if form.Action != action {
 				continue
 			}
-			next := e.current.clone()
+			next := app.current.clone()
 			if err := form.applyTo(next, data); err != nil {
 				fail(err)
 				return
 			}
-			e.notice = "No changes to apply."
-			if !bytes.Equal(next.data, e.current.data) {
-				e.history = append(e.history, e.current)
-				if len(e.history) > historyLimit {
-					e.history = e.history[1:]
+			app.notice = "No changes to apply."
+			if !bytes.Equal(next.data, app.current.data) {
+				app.history = append(app.history, app.current)
+				if len(app.history) > historyLimit {
+					app.history = app.history[1:]
 				}
-				e.current, e.redo = next, nil
-				e.version++
-				e.notice = "Changes applied."
+				app.current, app.redo = next, nil
+				app.version++
+				app.notice = "Changes applied."
 			}
-			http.Redirect(w, r, pageURL(sel), http.StatusSeeOther)
+			http.Redirect(response, request, pageURL(selected), http.StatusSeeOther)
 			return
 		}
 		fail(fmt.Errorf("unknown editor action"))
 		return
 	}
-	http.Redirect(w, r, pageURL(sel), http.StatusSeeOther)
+	http.Redirect(response, request, pageURL(selected), http.StatusSeeOther)
 }
