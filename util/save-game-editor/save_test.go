@@ -243,7 +243,7 @@ func TestTileSelectionRendersOnlyThePanel(t *testing.T) {
 		}
 		return w
 	}
-	world := get("/?tab=map")
+	world := get("/?tab=map&plane=0&x=8&y=10")
 	if body := world.Body.String(); !strings.Contains(body, `name="tile-details"`) || !strings.Contains(body, `href="/tile?plane=`) || !strings.Contains(body, `target="tile-details"`) {
 		t.Fatal("map links do not target the tile details frame")
 	}
@@ -256,16 +256,20 @@ func TestTileSelectionRendersOnlyThePanel(t *testing.T) {
 	if asset := get("/shift-hover.js"); !strings.HasPrefix(asset.Header().Get("Content-Type"), "text/javascript") {
 		t.Fatal("Shift-hover input handler is not served as JavaScript")
 	}
-	for _, tc := range []struct{ url, title, returnURL string }{
-		{"/tile?plane=0&x=8&y=10", "Arcanus · (8, 10)", "/?plane=0&amp;tab=map&amp;x=8&amp;y=10"},
-		{"/tile?plane=1&x=32&y=27", "Myrror · (32, 27)", "/?plane=1&amp;tab=map&amp;x=32&amp;y=27"},
+	if !strings.Contains(world.Body.String(), `class="tile-outline" transform="translate(96 120)"`) {
+		t.Fatal("map outline is not on the initial tile")
+	}
+	for _, tc := range []struct{ url, title, returnURL, transform string }{
+		{"/tile?plane=0&x=8&y=10", "Arcanus · (8, 10)", "/?plane=0&amp;tab=map&amp;x=8&amp;y=10", "translate(96 120)"},
+		{"/tile?plane=1&x=32&y=27", "Myrror · (32, 27)", "/?plane=1&amp;tab=map&amp;x=32&amp;y=27", "translate(384 324)"},
 	} {
 		panel := get(tc.url)
 		body := panel.Body.String()
 		if strings.Contains(body, `class="masthead"`) || strings.Contains(body, `class="world"`) {
 			t.Fatal("tile response included the full editor")
 		}
-		if !strings.Contains(body, tc.title) || !strings.Contains(body, tc.returnURL) || !strings.Contains(body, `target="_top"`) {
+		if !strings.Contains(body, tc.title) || !strings.Contains(body, tc.returnURL) || !strings.Contains(body, `target="_top"`) ||
+			!strings.Contains(body, `data-tile-transform="`+tc.transform+`"`) {
 			t.Fatal("tile response did not render the selected tile and its form")
 		}
 		if !strings.Contains(panel.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'") {

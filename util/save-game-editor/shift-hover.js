@@ -1,6 +1,15 @@
-// Browser input adapter only: follow the same Go-rendered link as a tile click.
+// Keep the map outline in sync with the tile rendered by the Go server.
 const map = document.querySelector(".world");
 const panel = document.querySelector('iframe[name="tile-details"]');
+const outline = map.querySelector(".tile-outline");
+function markSelection() {
+    const transform = panel.contentDocument?.body?.dataset.tileTransform;
+    if (transform) outline.setAttribute("transform", transform);
+}
+panel.addEventListener("load", markSelection);
+markSelection();
+
+// Shift-hover follows the same Go-rendered link as a tile click.
 let hovered;
 
 map.addEventListener("pointermove", event => {

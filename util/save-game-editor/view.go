@@ -114,6 +114,8 @@ func (f editForm) applyTo(draft *save, data url.Values) error {
 	return f.apply(draft, in)
 }
 
+const tilePixels = 12
+
 type square struct {
 	X, Y               int // SVG coordinates
 	Column, Row, Plane int
@@ -130,6 +132,10 @@ type page struct {
 	Forms               []editForm
 	Squares             []square
 	Legend              []legendEntry
+}
+
+func (p page) TileTransform() string {
+	return fmt.Sprintf("translate(%d %d)", tilePixels*p.Selection.Tile.X, tilePixels*p.Selection.Tile.Y)
 }
 
 func firstPoint(s *save) point {
@@ -218,7 +224,7 @@ func (p *page) world(s *save, drawMap bool) {
 			tile := s.tile(at)
 			t := terrainAt(tile.ID)
 			legend[t.name] = t.color
-			p.Squares = append(p.Squares, square{12 * col, 12 * row, col, row, pos.Plane, t.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0})
+			p.Squares = append(p.Squares, square{tilePixels * col, tilePixels * row, col, row, pos.Plane, t.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0})
 		}
 	}
 	for name, color := range legend {

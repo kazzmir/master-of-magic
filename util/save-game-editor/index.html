@@ -48,6 +48,7 @@
                 {{if .City}}<rect x="{{add .X 2}}" y="{{add .Y 2}}" width="8" height="8" fill="{{.City}}" stroke="#141c20"/>{{end}}
                 {{if .Army}}<circle cx="{{add .X 8}}" cy="{{add .Y 8}}" r="3" fill="{{.Army}}" stroke="#141c20"/>{{end}}
               </a>{{end}}
+              <rect class="tile-outline" transform="{{.TileTransform}}" x="1" y="1" width="10" height="10" fill="none" stroke="#ff2020" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/>
             </svg>
             <p class="hint">Click a tile, or hold Shift and move the mouse over it, to show its details. Squares mark cities, circles mark armies, and gold dots mark resources.</p>
             <ul class="legend">{{range .Legend}}<li><svg aria-hidden="true" width="12" height="12"><rect width="12" height="12" rx="2" fill="{{.Color}}"/></svg> {{.Name}}</li>{{end}}</ul>
@@ -79,7 +80,7 @@
   <title>Tile details · DOS Save Editor</title>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body class="tile-panel-body">
+<body class="tile-panel-body" {{if .Loaded}}data-tile-transform="{{.TileTransform}}"{{end}}>
   {{if .Loaded}}{{template "details" .}}{{else}}<p class="hint">Open a save to edit its tiles.</p>{{end}}
 </body>
 </html>
