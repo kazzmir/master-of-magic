@@ -5,38 +5,134 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Master of Magic · DOS Save Editor</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="catalog.js" defer></script>
-  <script src="save.js" defer></script>
-  <script src="editor.js" defer></script>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="masthead">
     <div><p class="eyebrow">MASTER OF MAGIC / CLASSIC DOS</p><h1>Save Game Editor</h1></div>
     <div class="toolbar">
-      <button id="open" class="primary">Open save</button>
-      <input id="file" type="file" accept=".gam" hidden>
-      <button id="undo" disabled>Undo</button>
-      <button id="redo" disabled>Redo</button>
-      <button id="download" disabled>Download .GAM</button>
+      {{if .Loaded}}
+      <form method="post" class="toolbar">
+        {{template "state" .}}
+        <button name="action" value="undo" {{if not .Undo}}disabled{{end}}>Undo</button>
+        <button name="action" value="redo" {{if not .Redo}}disabled{{end}}>Redo</button>
+        <button name="action" value="download" class="primary">Download .GAM</button>
+      </form>
+      {{end}}
     </div>
   </header>
-  <div class="statusbar"><span id="file-info">No save open</span><span id="status" role="status" aria-live="polite"></span></div>
+  <div class="statusbar">
+    <span id="file-info">{{if .Loaded}}{{.Filename}} · Turn {{.Turn}} · {{.Players}} wizards · {{.Cities}} cities · {{.Units}} units{{if .Changed}} · Not downloaded{{end}}{{else}}No save open{{end}}</span>
+    {{if .Error}}<span class="error" role="alert">{{.Error}}</span>{{else if .Notice}}<span role="status">{{.Notice}}</span>{{end}}
+  </div>
   <main>
-    <section id="welcome" class="card welcome">
-      <p class="eyebrow">OFFLINE EDITOR</p>
-      <h2>Open an original DOS save</h2>
-      <p>Choose a 123,300-byte <code>SAVE*.GAM</code> file. Explore both planes, edit cities and wizards, relocate stacks, or customize heroes.</p>
-      <p>Edits stay in this tab. Download a separate copy when you’re done; your source file is never overwritten.</p>
-    </section>
-    <nav id="tabs" aria-label="Editor section" hidden>
-      <button data-tab="map" aria-pressed="true">World map</button>
-      <button data-tab="wizards" aria-pressed="false">Wizards</button>
-      <button data-tab="cities" aria-pressed="false">Cities</button>
-      <button data-tab="armies" aria-pressed="false">Armies</button>
-      <button data-tab="heroes" aria-pressed="false">Heroes</button>
-    </nav>
-    <div id="workspace"></div>
+    {{if .Loaded}}
+      <details class="open-save card"><summary>Open a different save…</summary>{{template "upload" .}}</details>
+      <nav aria-label="Editor section">
+        {{range .Sections}}<a class="button" href="/?tab={{.ID}}" {{if eq $.Selection.Tab .ID}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+      </nav>
+      {{if eq .Selection.Tab "map"}}
+        <div class="layout">
+          <section class="card flow">
+            <form method="get" class="map-nav">
+              <input type="hidden" name="tab" value="map">
+              <label class="field">World plane <select name="plane">
+                <option value="0" {{if eq .Selection.Tile.Plane 0}}selected{{end}}>Arcanus</option>
+                <option value="1" {{if eq .Selection.Tile.Plane 1}}selected{{end}}>Myrror</option>
+              </select></label>
+              <label class="field">X <input type="number" name="x" min="0" max="59" required value="{{.Selection.Tile.X}}"></label>
+              <label class="field">Y <input type="number" name="y" min="0" max="39" required value="{{.Selection.Tile.Y}}"></label>
+              <button type="submit">Go to tile</button>
+            </form>
+            <svg class="world" viewBox="0 0 720 480" role="img" aria-label="{{.Title}}. Choose a square by clicking or use the coordinate form above.">
+              {{range .Squares}}
+              <a href="/?tab=map&amp;plane={{.Plane}}&amp;x={{.Column}}&amp;y={{.Row}}" tabindex="-1">
+                <rect x="{{.X}}" y="{{.Y}}" width="12" height="12" fill="{{.Color}}"/>
+                {{if .Road}}<rect x="{{add .X 5}}" y="{{add .Y 5}}" width="2" height="2" fill="#362b24"/>{{end}}
+                {{if .Resource}}<rect x="{{add .X 5}}" y="{{add .Y 5}}" width="3" height="3" fill="#fae4a5"/>{{end}}
+                {{if .City}}<rect x="{{add .X 2}}" y="{{add .Y 2}}" width="8" height="8" fill="{{.City}}" stroke="#141c20"/>{{end}}
+                {{if .Army}}<circle cx="{{add .X 8}}" cy="{{add .Y 8}}" r="3" fill="{{.Army}}" stroke="#141c20"/>{{end}}
+                {{if .Selected}}<rect x="{{add .X 1}}" y="{{add .Y 1}}" width="10" height="10" fill="none" stroke="white" stroke-width="2"/>{{end}}
+              </a>{{end}}
+            </svg>
+            <p class="hint">Squares mark cities, circles mark armies, and gold dots mark resources.</p>
+            <ul class="legend">{{range .Legend}}<li><svg aria-hidden="true" width="12" height="12"><rect width="12" height="12" rx="2" fill="{{.Color}}"/></svg> {{.Name}}</li>{{end}}</ul>
+          </section>
+          {{template "details" .}}
+        </div>
+      {{else}}
+        {{template "details" .}}
+      {{end}}
+    {{else}}
+      <section class="card welcome">
+        <p class="eyebrow">OFFLINE EDITOR</p><h2>Open an original DOS save</h2>
+        <p>Choose a 123,300-byte <code>SAVE*.GAM</code> file. Explore both planes, edit cities and wizards, relocate stacks, or customize heroes.</p>
+        {{template "upload" .}}
+        <p>Your source file is never overwritten. Download a separate copy before stopping the editor.</p>
+      </section>
+    {{end}}
   </main>
 </body>
 </html>
+
+{{define "state"}}
+  <input type="hidden" name="token" value="{{.Token}}">
+  <input type="hidden" name="version" value="{{.Version}}">
+  <input type="hidden" name="return" value="{{.ReturnTo}}">
+{{end}}
+
+{{define "upload"}}
+  <form method="post" enctype="multipart/form-data" class="flow upload">
+    {{template "state" .}}
+    <label class="field">Save file <input type="file" name="savefile" accept=".gam" required></label>
+    {{if .Changed}}<label class="check"><input type="checkbox" name="replace" value="1" required> Discard the current save’s undownloaded changes</label>{{end}}
+    <div><button name="action" value="open" class="primary">Open save</button></div>
+  </form>
+{{end}}
+
+{{define "details"}}
+  <section class="card flow {{if ne .Selection.Tab "map"}}record{{end}}">
+    <h2>{{.Title}}</h2>
+    {{if .Detail}}<p class="badge">{{.Detail}}</p>{{end}}
+    {{range .Pickers}}
+      <form method="get" class="picker">
+        <input type="hidden" name="tab" value="{{$.Selection.Tab}}">
+        <label class="field">{{.Label}}
+          {{$current := .Selected}}
+          <select name="i">{{range .Choices}}<option value="{{.Value}}" {{if eq .Value $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+        </label>
+        <button type="submit">Show {{.Label}}</button>
+      </form>
+    {{end}}
+    {{if .Links}}<div class="actions">{{range .Links}}<a class="button" href="{{.URL}}">{{.Label}}</a>{{end}}</div>{{end}}
+    {{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}
+    {{range .Forms}}
+      <form method="post" class="flow edit-form">
+        {{template "state" $}}
+        {{range .Groups}}
+          {{if .Title}}<h3>{{.Title}}</h3>{{end}}
+          {{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}
+          <div class="field-grid {{if eq .Title "Buildings"}}buildings{{end}}">
+            {{range .Fields}}
+              {{if eq .Kind "check"}}
+                <label class="check"><input type="checkbox" name="{{.Name}}" value="1" {{if .Number}}checked{{end}}> {{.Label}}</label>
+              {{else}}
+                <label class="field">{{.Label}}
+                  {{if eq .Kind "select"}}
+                    {{$current := .Number}}
+                    <select name="{{.Name}}">{{range .Choices}}<option value="{{.Value}}" {{if eq .Value $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+                  {{else if eq .Kind "number"}}
+                    <input type="number" name="{{.Name}}" value="{{.Number}}" min="{{min .Number .Min}}" max="{{max .Number .Max}}" step="1" required>
+                  {{else}}
+                    <input type="text" name="{{.Name}}" value="{{.Text}}" maxlength="{{.Max}}">
+                  {{end}}
+                </label>
+              {{end}}
+            {{end}}
+          </div>
+        {{end}}
+        <div class="actions"><button name="action" value="{{.Action}}" class="primary">{{.Button}}</button><button type="reset">Reset form</button></div>
+      </form>
+    {{end}}
+  </section>
+{{end}}

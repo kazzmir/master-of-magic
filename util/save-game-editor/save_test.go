@@ -1,0 +1,299 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/binary"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func dosFixture(t *testing.T) []byte {
+	t.Helper()
+	f, err := os.Open("../../game/magic/load/files/save1.gam.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	g, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	data, err := io.ReadAll(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func testSave(t *testing.T) *save {
+	t.Helper()
+	s, err := loadSave(dosFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestLoadAndNames(t *testing.T) {
+	data := dosFixture(t)
+	s, err := loadSave(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(s.data, data) || s.players < 1 || s.cities < 1 || s.units < 1 {
+		t.Fatal("bad DOS fixture round trip")
+	}
+	a := s.wizard(0) + 1
+	if err := s.setName(a, 20, "Éric"); err != nil {
+		t.Fatal(err)
+	}
+	if s.name(a, 20) != "Éric" || s.data[a] != 144 || !bytes.Equal(s.data[a+5:], data[a+5:]) {
+		t.Fatal("name encoding or padding changed")
+	}
+	if err := s.setName(a, 20, "🧙"); err == nil {
+		t.Fatal("unsupported name accepted")
+	}
+	if _, err := loadSave(data[:len(data)-1]); err == nil {
+		t.Fatal("truncated save accepted")
+	}
+	binary.LittleEndian.PutUint16(data[2528:], 101)
+	if _, err := loadSave(data); err == nil {
+		t.Fatal("invalid city count accepted")
+	}
+}
+
+func TestEditMyrrorTile(t *testing.T) {
+	s := testSave(t)
+	var p point
+	found := false
+	for i := range area {
+		p = point{1, i % width, i / width}
+		old := s.tile(p)
+		if old.ID != 0xa3 && paintable(old.ID) && old.Flags&0x18 == 0 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("missing paintable fixture tile")
+	}
+	before := s.clone()
+	old := s.tile(p)
+	if err := s.setTile(p, 0xa3, 9, old.Flags&0x20 == 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.tile(p); got != (tile{0xa3, 9, old.Flags ^ 0x20}) {
+		t.Fatalf("tile after editing: %+v", got)
+	}
+	i := p.index()
+	changed := map[int]bool{9880 + 2*i: true, 9881 + 2*i: true, 79188 + i: true, 117688 + i: true}
+	for mode, cost := range []int{4, 4, 2, 4, 4, 255} {
+		a := 88788 + (6+mode)*2400 + i%2400
+		if s.u8(a) != cost {
+			t.Fatalf("mode %d got %d, want %d", mode, s.u8(a), cost)
+		}
+		changed[a] = true
+	}
+	for i, b := range s.data {
+		if b != before.data[i] && !changed[i] {
+			t.Fatalf("unexpected change at %d", i)
+		}
+	}
+	if err := s.setTile(p, 0, 9, false); err == nil {
+		t.Fatal("land changed to ocean")
+	}
+}
+
+func TestCityFields(t *testing.T) {
+	s := testSave(t)
+	a := s.city(0)
+	copy(s.data[a+19:], []byte{5, 19, 15})
+	if err := s.setPopulation(0, 9, 30, 15); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(s.data[a+19:a+22], []byte{3, 9, 9}) || s.i16(a+24) != 30 {
+		t.Fatal("population dependencies not updated")
+	}
+	if err := s.setPopulation(0, 0, 0, 0); err == nil {
+		t.Fatal("converted a city to an outpost")
+	}
+	const granary = 29
+	s.put8(a+31+granary, -1)
+	s.put8(a+30, 5)
+	s.put8(a+97, 8)
+	s.put16(a+28, granary)
+	s.put16(a+94, 5)
+	var states [36]int
+	for id := range states {
+		states[id] = s.i8(a + 31 + id)
+	}
+	states[granary] = 1
+	if err := s.setBuildings(0, states); err != nil {
+		t.Fatal(err)
+	}
+	if s.u8(a+30) != 6 || s.u8(a+97) != 9 || s.i16(a+28) != 1 || s.i16(a+94) != 0 {
+		t.Fatal("building dependencies not updated")
+	}
+	states[granary] = -1
+	if err := s.setBuildings(0, states); err != nil {
+		t.Fatal(err)
+	}
+	if s.u8(a+30) != 5 || s.u8(a+97) != 8 {
+		t.Fatal("building removal dependencies not updated")
+	}
+}
+
+func TestRelocateStackAndFindHero(t *testing.T) {
+	s := testSave(t)
+	s.cities, s.units = 0, 11
+	for i := range s.units {
+		a := s.unit(i)
+		clear(s.data[a : a+32])
+		s.put8(a, 2)
+		if i < 2 {
+			s.put8(a, 1)
+		}
+		copy(s.data[a+9:], []byte{1, 2, 3})
+	}
+	for _, x := range []int{1, 2, 3} {
+		s.put16(9880+2*x, 0xac)
+	}
+	s.put16(9880+2*4, 0)
+	if err := s.moveStack(0, point{0, 2, 0}); err == nil {
+		t.Fatal("oversized merge accepted")
+	}
+	s.put8(s.unit(2)+3, 1)
+	if err := s.moveStack(0, point{0, 2, 0}); err == nil {
+		t.Fatal("enemy merge accepted")
+	}
+	if err := s.moveStack(0, point{0, 4, 0}); err == nil {
+		t.Fatal("land-to-ocean relocation accepted")
+	}
+	if err := s.moveStack(0, point{0, 3, 0}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		a := s.unit(i)
+		if s.position(a) != (point{0, 3, 0}) || !bytes.Equal(s.data[a+9:a+12], []byte{0, 0, 0}) {
+			t.Fatal("wrong stack location or orders")
+		}
+	}
+	a, w := s.unit(0), s.wizard(0)
+	copy(s.data[a+3:], []byte{0, 4, 0, 1})
+	s.put16(w+146, -1)
+	if _, ok := s.hero(0); ok {
+		t.Fatal("accepted invalid roster link")
+	}
+	s.put16(w+146, 0)
+	if h, ok := s.hero(0); !ok || h.Roster != w+146 || h.Stats != 0 {
+		t.Fatal("wrong hero roster or stats")
+	}
+	s.put32(a+24, 0x01000000)
+	s.put8(w+0x65, 1)
+	s.put8(w+0x482+0x11, 0)
+	if err := s.setExperience(0, 200); err != nil {
+		t.Fatal(err)
+	}
+	if s.i16(a+14) != 200 || s.u32(a+24) != 0 || s.i8(a+12) != 5 {
+		t.Fatal("experience dependencies not updated")
+	}
+}
+
+func TestEditorHTTP(t *testing.T) {
+	app := newEditor("127.0.0.1:8080")
+	do := func(method, path, kind string, body io.Reader) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "http://"+app.host+path, body)
+		r.Header.Set("Content-Type", kind)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		return w
+	}
+	post := func(action, returnTo string, fields url.Values) *httptest.ResponseRecorder {
+		if fields == nil {
+			fields = make(url.Values)
+		}
+		fields.Set("action", action)
+		fields.Set("return", returnTo)
+		fields.Set("token", app.token)
+		fields.Set("version", strconv.FormatUint(app.version, 10))
+		return do(http.MethodPost, "/", "application/x-www-form-urlencoded", strings.NewReader(fields.Encode()))
+	}
+	fixture := dosFixture(t)
+	var upload bytes.Buffer
+	form := multipart.NewWriter(&upload)
+	for k, v := range map[string]string{"token": app.token, "version": "0", "action": "open"} {
+		if err := form.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, err := form.CreateFormFile("savefile", "SAVE1.GAM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(fixture); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(http.MethodPost, "/", form.FormDataContentType(), &upload); w.Code != http.StatusSeeOther {
+		t.Fatalf("open: %d %s", w.Code, w.Body)
+	}
+	for _, tab := range sections {
+		w := do(http.MethodGet, "/?tab="+tab.ID, "", nil)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "<script") {
+			t.Fatalf("render %s: %d", tab.ID, w.Code)
+		}
+		if tab.ID == "map" && (!strings.Contains(w.Body.String(), "<svg class=\"world\"") || strings.Contains(w.Body.String(), "ZgotmplZ")) {
+			t.Fatal("map did not render safely")
+		}
+	}
+	w := post("download", "/", nil)
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), fixture) || !strings.Contains(w.Header().Get("Content-Disposition"), "SAVE1-edited.GAM") {
+		t.Fatal("untouched download differs from the DOS save")
+	}
+
+	wizard := makePage(app.current, selection{Tab: "wizards"}, false).Forms[0]
+	values := make(url.Values)
+	for _, group := range wizard.Groups {
+		for _, f := range group.Fields {
+			switch f.Kind {
+			case "text":
+				values.Set(f.Name, f.Text)
+			case "check":
+				if f.Number != 0 {
+					values.Set(f.Name, "1")
+				}
+			default:
+				values.Set(f.Name, strconv.Itoa(f.Number))
+			}
+		}
+	}
+	values.Set("gold", "10001")
+	if w = post("wizard", "/?tab=wizards&i=0", values); w.Code != http.StatusSeeOther {
+		t.Fatalf("edit: %d %s", w.Code, w.Body)
+	}
+	w = post("download", "/", nil)
+	if w.Code != http.StatusOK || w.Body.Len() != saveSize || binary.LittleEndian.Uint16(w.Body.Bytes()[2536+0x356:]) != 10001 {
+		t.Fatal("edited data not downloaded")
+	}
+	if w = post("undo", "/", nil); w.Code != http.StatusSeeOther || !bytes.Equal(app.current.data, fixture) {
+		t.Fatal("undo did not restore the original")
+	}
+	if w = post("redo", "/", nil); w.Code != http.StatusSeeOther || app.current.i16(2536+0x356) != 10001 {
+		t.Fatal("redo did not restore the edit")
+	}
+	if w := do(http.MethodPost, "/", "application/x-www-form-urlencoded", strings.NewReader("action=undo")); w.Code != http.StatusForbidden {
+		t.Fatal("missing form token accepted")
+	}
+}
