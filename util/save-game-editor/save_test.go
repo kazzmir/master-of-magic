@@ -231,6 +231,31 @@ func TestEditorHost(t *testing.T) {
 	}
 }
 
+func TestWizardButtons(t *testing.T) {
+	app := newEditor("127.0.0.1:8080")
+	s := testSave(t)
+	s.players = 2
+	s.put16(oGame, s.players)
+	s.put16(s.wizard(0)+0x356, 100)
+	s.put16(s.wizard(1)+0x356, 200)
+	app.current, app.downloaded = s, s
+
+	for _, tc := range []struct{ index, gold string }{{"0", "100"}, {"1", "200"}} {
+		r := httptest.NewRequest(http.MethodGet, "http://"+app.host+"/?tab=wizards&i="+tc.index, nil)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, `name="gold" value="`+tc.gold+`"`) {
+			t.Fatalf("wizard %s properties not rendered (status %d)", tc.index, w.Code)
+		}
+		if strings.Count(body, `<button type="submit" name="i"`) != 2 ||
+			!strings.Contains(body, `name="i" value="`+tc.index+`" aria-current="true"`) ||
+			strings.Contains(body, `<select name="i">`) || strings.Contains(body, "Show Wizard") {
+			t.Fatalf("wizard %s selection buttons not rendered correctly", tc.index)
+		}
+	}
+}
+
 func TestEditorHTTP(t *testing.T) {
 	app := newEditor("127.0.0.1:8080")
 	do := func(method, path, kind string, body io.Reader) *httptest.ResponseRecorder {

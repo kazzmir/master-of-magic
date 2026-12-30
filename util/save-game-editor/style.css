@@ -45,7 +45,7 @@ button, .button { cursor: pointer; background: var(--raised); }
 button:hover:not(:disabled), .button:hover { border-color: var(--gold); }
 button:disabled { color: var(--muted); opacity: .5; cursor: default; }
 button.primary { color: #271c10; background: var(--gold); border-color: var(--gold); font-weight: 650; }
-.button[aria-current="page"] { color: var(--gold); border-color: var(--gold); }
+.button[aria-current="page"], button[aria-current="true"] { color: var(--gold); border-color: var(--gold); }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 .card { border: 1px solid var(--border); border-radius: .75rem; padding: 1rem; background: var(--panel); min-width: 0; }
 .welcome { max-width: 42rem; margin-top: .5rem; padding: clamp(1rem, 4vw, 2.2rem); }

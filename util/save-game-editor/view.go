@@ -124,6 +124,7 @@ type legendEntry struct{ Name, Color string }
 type page struct {
 	Selection           selection
 	Title, Detail, Hint string
+	WizardChoices       []option
 	Pickers             []picker
 	Links               []link
 	Forms               []editForm
@@ -239,11 +240,9 @@ func (p *page) wizards(s *save) {
 	i := min(max(p.Selection.Index, 0), s.players-1)
 	p.Selection.Index = i
 	a := s.wizard(i)
-	var opts []option
 	for j := range s.players {
-		opts = append(opts, option{j, fmt.Sprintf("%d: %s", j, s.wizardName(j))})
+		p.WizardChoices = append(p.WizardChoices, option{j, s.wizardName(j)})
 	}
-	p.Pickers = []picker{{"Wizard", i, opts}}
 	books := []string{"Nature", "Sorcery", "Chaos", "Life", "Death"}
 	basics := []field{
 		textField("Name", "name", s.name(a+1, 20), 19),

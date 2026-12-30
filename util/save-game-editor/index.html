@@ -94,6 +94,12 @@
   <section class="card flow {{if ne .Selection.Tab "map"}}record{{end}}">
     <h2>{{.Title}}</h2>
     {{if .Detail}}<p class="badge">{{.Detail}}</p>{{end}}
+    {{if .WizardChoices}}
+      <form method="get" class="actions" aria-label="Choose a wizard">
+        <input type="hidden" name="tab" value="wizards">
+        {{range .WizardChoices}}<button type="submit" name="i" value="{{.Value}}" {{if eq .Value $.Selection.Index}}aria-current="true"{{end}}>{{.Label}}</button>{{end}}
+      </form>
+    {{end}}
     {{range .Pickers}}
       <form method="get" class="picker">
         <input type="hidden" name="tab" value="{{$.Selection.Tab}}">
