@@ -352,6 +352,83 @@ func TestWizardRecordFilters(t *testing.T) {
 	}
 }
 
+func TestSpellCatalogMatchesDOSOrder(t *testing.T) {
+	data, err := os.ReadFile("../../test/combat-run/spelldat.lbx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := int(binary.LittleEndian.Uint32(data[8:]))
+	count := int(binary.LittleEndian.Uint16(data[entry:]))
+	size := int(binary.LittleEndian.Uint16(data[entry+2:]))
+	if count != len(spellNames)+1 || size != 36 {
+		t.Fatalf("unexpected SPELLDAT entry count/size: %d/%d", count, size)
+	}
+	for index, label := range spellNames {
+		a := entry + 4 + (index+1)*size
+		name, _, _ := bytes.Cut(data[a:a+19], []byte{0})
+		if string(name) != label || int(data[a+23]) != index/spellsPerRealm {
+			t.Fatalf("spell ID %d: name or realm does not match SPELLDAT", index+1)
+		}
+	}
+}
+
+func TestSpellLibraryForm(t *testing.T) {
+	s := testSave(t)
+	wizard := s.players - 1
+	a := s.wizard(wizard)
+	clear(s.data[a+wizardSpellLibrary : a+wizardSpellLibrary+240])
+	s.put8(a+wizardSpellLibrary, spellKnown) // Earth to Mud
+	s.put8(a+wizardSpellLibrary+1, 3)        // Resist Elements, option under research
+	s.put8(a+wizardSpellLibrary+2, 3)        // Wall of Stone, another candidate
+	s.put8(a+wizardSpellLibrary+3, spellKnowable)
+	s.put8(a+wizardSpellLibrary+239, 0x7e) // Unused slot must stay unchanged.
+	clear(s.data[a+wizardResearchSlots : a+wizardResearchSlots+2*researchSlots])
+	s.put16(a+wizardResearchSlots, 2)
+	s.put16(a+wizardResearchSlots+2, 3)
+	s.put16(a+wizardResearchTarget, 2)
+	s.put16(a+wizardResearchLeft, 42)
+
+	form := spellForm(s, wizard)
+	original := s.clone()
+	values := make(url.Values)
+	count := 0
+	for _, group := range form.Groups {
+		for _, spell := range group.Fields {
+			count++
+			if spell.Kind != "check" {
+				t.Fatal("expected spell checkboxes")
+			}
+			if spell.Number == 1 {
+				values.Set(spell.Name, "1")
+			}
+		}
+	}
+	if count != 214 || len(values) != 1 || values.Get("spell-1") != "1" {
+		t.Fatalf("expected a checkbox for all 214 spells and the known spell checked, got %d fields and %v", count, values)
+	}
+	if err := form.applyTo(s, values); err != nil || !bytes.Equal(s.data, original.data) {
+		t.Fatal("submitting unchanged spells altered the save", err)
+	}
+	values.Del("spell-1")
+	values.Set("spell-2", "1")
+	values.Set("spell-214", "1")
+	if err := form.applyTo(s, values); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.data[a+wizardSpellLibrary : a+wizardSpellLibrary+4]; !bytes.Equal(got, []byte{spellKnowable, spellKnown, 3, spellKnowable}) {
+		t.Fatalf("wrong spell states: %v", got)
+	}
+	if !s.knowsSpell(wizard, 213) || s.u8(a+wizardSpellLibrary+239) != 0x7e {
+		t.Fatal("last real spell or unused library slots changed incorrectly")
+	}
+	if s.u16(a+wizardResearchSlots) != 3 || s.u16(a+wizardResearchSlots+2) != 0 || s.u16(a+wizardResearchTarget) != 0 || s.u16(a+wizardResearchLeft) != 0 {
+		t.Fatal("newly learned spell was not removed from the current research and the candidates")
+	}
+	if !bytes.Equal(s.data[:a], original.data[:a]) || !bytes.Equal(s.data[a+1224:], original.data[a+1224:]) {
+		t.Fatal("edited bytes outside the selected wizard")
+	}
+}
+
 func TestWizardButtons(t *testing.T) {
 	app := newEditor("127.0.0.1:8080")
 	s := testSave(t)

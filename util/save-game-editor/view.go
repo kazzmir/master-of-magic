@@ -357,6 +357,27 @@ func (p *page) wizards(s *save) {
 		}
 		return nil
 	}}}
+	p.Forms = append(p.Forms, spellForm(s, i))
+}
+
+func spellForm(s *save, wizard int) editForm {
+	groups := make([]group, len(spellRealms))
+	for i, name := range spellRealms {
+		groups[i].Title = name
+	}
+	fieldName := func(index int) string { return "spell-" + strconv.Itoa(index+1) }
+	for index, name := range spellNames {
+		realm := index / spellsPerRealm
+		groups[realm].Fields = append(groups[realm].Fields, checkbox(name, fieldName(index), s.knowsSpell(wizard, index)))
+	}
+	return editForm{"spells", "Apply spells", groups, func(draft *save, in inputs) error {
+		var known knownSpells
+		for index := range known {
+			known[index] = in.nums[fieldName(index)] != 0
+		}
+		draft.setKnownSpells(wizard, known)
+		return nil
+	}}
 }
 
 func (p *page) cities(s *save) {

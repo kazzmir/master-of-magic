@@ -146,6 +146,11 @@
     {{range .Forms}}
       <form method="post" action="/" class="flow edit-form" {{if eq $.Selection.Tab "map"}}target="_top"{{end}}>
         {{template "state" $}}
+        {{if eq .Action "spells"}}
+          <h3>Spell library</h3>
+          <p class="hint">Checked spells are known. Uncheck a spell to make it available for research again.</p>
+          <div class="spell-actions">{{template "form-actions" .}}</div>
+        {{end}}
         {{range .Groups}}
           {{if .Title}}<h3>{{.Title}}</h3>{{end}}
           {{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}
@@ -168,8 +173,12 @@
             {{end}}
           </div>
         {{end}}
-        <div class="actions"><button name="action" value="{{.Action}}" class="primary">{{.Button}}</button><button type="reset">Reset form</button></div>
+        {{if ne .Action "spells"}}{{template "form-actions" .}}{{end}}
       </form>
     {{end}}
   </section>
+{{end}}
+
+{{define "form-actions"}}
+  <div class="actions"><button name="action" value="{{.Action}}" class="primary">{{.Button}}</button><button type="reset">Reset form</button></div>
 {{end}}
