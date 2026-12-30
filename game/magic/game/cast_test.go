@@ -455,10 +455,61 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
     }
 }
 
+func TestCastSummonHero(test *testing.T) {
+    gameEvents := make(chan GameEvent, 10)
+
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{
+            LandSize: -1,
+        },
+        nil, // game settings
+        data.PlaneArcanus,
+        gameEvents,
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    wizardData := setup.WizardCustom{
+        // contents probably dont matter
+    }
+
+    player := model.AddPlayer(wizardData, false)
+    _ = player
+
+    var eventGroup EventGroup
+
+    model.doCastSpell(player, spellbook.Spell{Name: "Summon Hero"}, &eventGroup)
+
+    foundSummon := false
+    foundHire := false
+
+    for _, event := range eventGroup.Events {
+        switch event.(type) {
+            case *GameEventSummonHero:
+                summon := event.(*GameEventSummonHero)
+                if summon.Player == player && ! summon.Champion {
+                    foundSummon = true
+                }
+
+            case *GameEventHireHero:
+                hire := event.(*GameEventHireHero)
+                if hire.Player == player && hire.Hero != nil {
+                    foundHire = true
+                }
+        }
+    }
+
+    if !foundSummon || !foundHire {
+        test.Errorf("Summon hero did not cast properly")
+    }
+}
 
 /* TODO: need tests for these spells
 "Floating Island"
-"Summon Hero"
 "Summon Champion"
 "Incarnation"
 "Spell Ward"
