@@ -86,10 +86,14 @@ func safeReturn(s *save, raw string) selection {
 }
 
 func (e *editor) show(w http.ResponseWriter, sel selection, code int, failure string) {
+	e.render(w, sel, code, failure, false)
+}
+
+func (e *editor) render(w http.ResponseWriter, sel selection, code int, failure string, tilePanel bool) {
 	s := screen{Sections: sections, Token: e.token, Version: e.version, Filename: e.filename, Notice: e.notice, Error: failure}
 	if e.current != nil {
 		cur := e.current
-		s.page = makePage(cur, sel, true)
+		s.page = makePage(cur, sel, !tilePanel)
 		s.Loaded, s.Changed = true, !bytes.Equal(cur.data, e.downloaded.data)
 		s.Undo, s.Redo = len(e.history) > 0, len(e.redo) > 0
 		s.Turn, s.Players, s.Cities, s.Units = cur.turn, cur.players, cur.cities, cur.units
@@ -97,7 +101,11 @@ func (e *editor) show(w http.ResponseWriter, sel selection, code int, failure st
 	}
 	// Render before writing response headers so template failures remain proper errors.
 	var out bytes.Buffer
-	if err := layout.Execute(&out, s); err != nil {
+	name := "index.html"
+	if tilePanel {
+		name = "tile-panel"
+	}
+	if err := layout.ExecuteTemplate(&out, name, s); err != nil {
 		log.Printf("render: %v", err)
 		http.Error(w, "Could not render the editor", http.StatusInternalServerError)
 		return
@@ -116,7 +124,8 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	const policy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; "
+	w.Header().Set("Content-Security-Policy", policy+"frame-src 'self'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Method == http.MethodGet && r.URL.Path == "/style.css" {
 		css, _ := assets.ReadFile("style.css")
@@ -124,13 +133,29 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(css)
 		return
 	}
-	if r.URL.Path != "/" {
+	if r.URL.Path != "/" && r.URL.Path != "/tile" {
 		http.NotFound(w, r)
 		return
 	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if r.URL.Path == "/tile" {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", policy+"frame-ancestors 'self'")
+		var fallback point
+		if e.current != nil {
+			fallback = firstPoint(e.current)
+		}
+		sel := parseSelection(r.URL.Query(), fallback)
+		sel.Tab = "map"
+		e.render(w, sel, http.StatusOK, "", true)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		var fallback point

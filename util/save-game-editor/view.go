@@ -115,10 +115,10 @@ func (f editForm) applyTo(draft *save, data url.Values) error {
 }
 
 type square struct {
-	X, Y                     int // SVG coordinates
-	Column, Row, Plane       int
-	Color, City, Army        string
-	Resource, Road, Selected bool
+	X, Y               int // SVG coordinates
+	Column, Row, Plane int
+	Color, City, Army  string
+	Resource, Road     bool
 }
 type legendEntry struct{ Name, Color string }
 type page struct {
@@ -186,9 +186,6 @@ func (p *page) world(s *save, drawMap bool) {
 	}}}, func(draft *save, in inputs) error {
 		return draft.setTile(pos, in.nums["terrain"], in.nums["bonus"], in.nums["corrupted"] != 0)
 	}}}
-	if !drawMap {
-		return
-	}
 	ownerColor := func(owner int) string {
 		if owner < 5 {
 			return lookup(colors, s.u8(s.wizard(owner)+22), "#ffffff")
@@ -210,6 +207,9 @@ func (p *page) world(s *save, drawMap bool) {
 			p.Links = append(p.Links, link{fmt.Sprintf("Army: %s (%d)", s.wizardName(g.Owner), len(g.Units)), pageURL(selection{Tab: "armies", Index: g.Units[0]})})
 		}
 	}
+	if !drawMap {
+		return
+	}
 	legend := map[string]string{}
 	p.Squares = make([]square, 0, area)
 	for row := range height {
@@ -218,7 +218,7 @@ func (p *page) world(s *save, drawMap bool) {
 			tile := s.tile(at)
 			t := terrainAt(tile.ID)
 			legend[t.name] = t.color
-			p.Squares = append(p.Squares, square{12 * col, 12 * row, col, row, pos.Plane, t.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0, at == pos})
+			p.Squares = append(p.Squares, square{12 * col, 12 * row, col, row, pos.Plane, t.color, cities[at], armies[at], tile.Bonus != 0, tile.Flags&0x18 != 0})
 		}
 	}
 	for name, color := range legend {

@@ -231,6 +231,40 @@ func TestEditorHost(t *testing.T) {
 	}
 }
 
+func TestTileSelectionRendersOnlyThePanel(t *testing.T) {
+	app := newEditor("127.0.0.1:8080")
+	app.current = testSave(t)
+	app.downloaded = app.current
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://"+app.host+path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d", path, w.Code)
+		}
+		return w
+	}
+	world := get("/?tab=map")
+	if body := world.Body.String(); !strings.Contains(body, `name="tile-details"`) || !strings.Contains(body, `href="/tile?plane=`) || !strings.Contains(body, `target="tile-details"`) {
+		t.Fatal("map links do not target the tile details frame")
+	}
+	for _, tc := range []struct{ url, title, returnURL string }{
+		{"/tile?plane=0&x=8&y=10", "Arcanus · (8, 10)", "/?plane=0&amp;tab=map&amp;x=8&amp;y=10"},
+		{"/tile?plane=1&x=32&y=27", "Myrror · (32, 27)", "/?plane=1&amp;tab=map&amp;x=32&amp;y=27"},
+	} {
+		panel := get(tc.url)
+		body := panel.Body.String()
+		if strings.Contains(body, `class="masthead"`) || strings.Contains(body, `class="world"`) {
+			t.Fatal("tile response included the full editor")
+		}
+		if !strings.Contains(body, tc.title) || !strings.Contains(body, tc.returnURL) || !strings.Contains(body, `target="_top"`) {
+			t.Fatal("tile response did not render the selected tile and its form")
+		}
+		if !strings.Contains(panel.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'") {
+			t.Fatal("tile response cannot be embedded in the editor")
+		}
+	}
+}
+
 func TestWizardButtons(t *testing.T) {
 	app := newEditor("127.0.0.1:8080")
 	s := testSave(t)

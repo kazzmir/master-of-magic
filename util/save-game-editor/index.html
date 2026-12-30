@@ -40,25 +40,22 @@
                 <option value="0" {{if eq .Selection.Tile.Plane 0}}selected{{end}}>Arcanus</option>
                 <option value="1" {{if eq .Selection.Tile.Plane 1}}selected{{end}}>Myrror</option>
               </select></label>
-              <label class="field">X <input type="number" name="x" min="0" max="59" required value="{{.Selection.Tile.X}}"></label>
-              <label class="field">Y <input type="number" name="y" min="0" max="39" required value="{{.Selection.Tile.Y}}"></label>
-              <button type="submit">Go to tile</button>
+              <button type="submit">Show plane</button>
             </form>
-            <svg class="world" viewBox="0 0 720 480" role="img" aria-label="{{.Title}}. Choose a square by clicking or use the coordinate form above.">
+            <svg class="world" viewBox="0 0 720 480" role="img" aria-label="World map. Choose a square by clicking or use the coordinate form in Tile details.">
               {{range .Squares}}
-              <a href="/?tab=map&amp;plane={{.Plane}}&amp;x={{.Column}}&amp;y={{.Row}}" tabindex="-1">
+              <a href="/tile?plane={{.Plane}}&amp;x={{.Column}}&amp;y={{.Row}}" target="tile-details" tabindex="-1">
                 <rect x="{{.X}}" y="{{.Y}}" width="12" height="12" fill="{{.Color}}"/>
                 {{if .Road}}<rect x="{{add .X 5}}" y="{{add .Y 5}}" width="2" height="2" fill="#362b24"/>{{end}}
                 {{if .Resource}}<rect x="{{add .X 5}}" y="{{add .Y 5}}" width="3" height="3" fill="#fae4a5"/>{{end}}
                 {{if .City}}<rect x="{{add .X 2}}" y="{{add .Y 2}}" width="8" height="8" fill="{{.City}}" stroke="#141c20"/>{{end}}
                 {{if .Army}}<circle cx="{{add .X 8}}" cy="{{add .Y 8}}" r="3" fill="{{.Army}}" stroke="#141c20"/>{{end}}
-                {{if .Selected}}<rect x="{{add .X 1}}" y="{{add .Y 1}}" width="10" height="10" fill="none" stroke="white" stroke-width="2"/>{{end}}
               </a>{{end}}
             </svg>
             <p class="hint">Squares mark cities, circles mark armies, and gold dots mark resources.</p>
             <ul class="legend">{{range .Legend}}<li><svg aria-hidden="true" width="12" height="12"><rect width="12" height="12" rx="2" fill="{{.Color}}"/></svg> {{.Name}}</li>{{end}}</ul>
           </section>
-          {{template "details" .}}
+          <iframe class="tile-panel" name="tile-details" title="Tile details" src="/tile?plane={{.Selection.Tile.Plane}}&amp;x={{.Selection.Tile.X}}&amp;y={{.Selection.Tile.Y}}"></iframe>
         </div>
       {{else}}
         {{template "details" .}}
@@ -74,6 +71,21 @@
   </main>
 </body>
 </html>
+
+{{define "tile-panel"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tile details · DOS Save Editor</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="tile-panel-body">
+  {{if .Loaded}}{{template "details" .}}{{else}}<p class="hint">Open a save to edit its tiles.</p>{{end}}
+</body>
+</html>
+{{end}}
 
 {{define "state"}}
   <input type="hidden" name="token" value="{{.Token}}">
@@ -110,10 +122,18 @@
         <button type="submit">Show {{.Label}}</button>
       </form>
     {{end}}
-    {{if .Links}}<div class="actions">{{range .Links}}<a class="button" href="{{.URL}}">{{.Label}}</a>{{end}}</div>{{end}}
+    {{if eq .Selection.Tab "map"}}
+      <form method="get" action="/tile" class="map-nav">
+        <input type="hidden" name="plane" value="{{.Selection.Tile.Plane}}">
+        <label class="field">X <input type="number" name="x" min="0" max="59" required value="{{.Selection.Tile.X}}"></label>
+        <label class="field">Y <input type="number" name="y" min="0" max="39" required value="{{.Selection.Tile.Y}}"></label>
+        <button type="submit">Go to tile</button>
+      </form>
+    {{end}}
+    {{if .Links}}<div class="actions">{{range .Links}}<a class="button" href="{{.URL}}" {{if eq $.Selection.Tab "map"}}target="_top"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
     {{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}
     {{range .Forms}}
-      <form method="post" class="flow edit-form">
+      <form method="post" action="/" class="flow edit-form" {{if eq $.Selection.Tab "map"}}target="_top"{{end}}>
         {{template "state" $}}
         {{range .Groups}}
           {{if .Title}}<h3>{{.Title}}</h3>{{end}}
