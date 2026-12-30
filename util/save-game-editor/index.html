@@ -34,13 +34,10 @@
       {{if eq .Selection.Tab "map"}}
         <div class="layout">
           <section class="card flow">
-            <form method="get" class="map-nav">
+            <form method="get" class="actions" aria-label="Choose a plane">
               <input type="hidden" name="tab" value="map">
-              <label class="field">World plane <select name="plane">
-                <option value="0" {{if eq .Selection.Tile.Plane 0}}selected{{end}}>Arcanus</option>
-                <option value="1" {{if eq .Selection.Tile.Plane 1}}selected{{end}}>Myrror</option>
-              </select></label>
-              <button type="submit">Show plane</button>
+              <button type="submit" name="plane" value="0" {{if eq .Selection.Tile.Plane 0}}aria-current="true"{{end}}>Arcanus</button>
+              <button type="submit" name="plane" value="1" {{if eq .Selection.Tile.Plane 1}}aria-current="true"{{end}}>Myrror</button>
             </form>
             <svg class="world" viewBox="0 0 720 480" role="img" aria-label="World map. Choose a square by clicking or use the coordinate form in Tile details.">
               {{range .Squares}}
@@ -52,11 +49,12 @@
                 {{if .Army}}<circle cx="{{add .X 8}}" cy="{{add .Y 8}}" r="3" fill="{{.Army}}" stroke="#141c20"/>{{end}}
               </a>{{end}}
             </svg>
-            <p class="hint">Squares mark cities, circles mark armies, and gold dots mark resources.</p>
+            <p class="hint">Click a tile, or hold Shift and move the mouse over it, to show its details. Squares mark cities, circles mark armies, and gold dots mark resources.</p>
             <ul class="legend">{{range .Legend}}<li><svg aria-hidden="true" width="12" height="12"><rect width="12" height="12" rx="2" fill="{{.Color}}"/></svg> {{.Name}}</li>{{end}}</ul>
           </section>
           <iframe class="tile-panel" name="tile-details" title="Tile details" src="/tile?plane={{.Selection.Tile.Plane}}&amp;x={{.Selection.Tile.X}}&amp;y={{.Selection.Tile.Y}}"></iframe>
         </div>
+        <script src="/shift-hover.js" defer></script>
       {{else}}
         {{template "details" .}}
       {{end}}

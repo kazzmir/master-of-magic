@@ -247,6 +247,15 @@ func TestTileSelectionRendersOnlyThePanel(t *testing.T) {
 	if body := world.Body.String(); !strings.Contains(body, `name="tile-details"`) || !strings.Contains(body, `href="/tile?plane=`) || !strings.Contains(body, `target="tile-details"`) {
 		t.Fatal("map links do not target the tile details frame")
 	}
+	body := get("/?tab=map&plane=1").Body.String()
+	if !strings.Contains(body, `name="plane" value="0"`) ||
+		!strings.Contains(body, `name="plane" value="1" aria-current="true"`) ||
+		strings.Contains(body, "Show plane") || strings.Contains(body, `<select name="plane">`) {
+		t.Fatal("plane selection should use direct buttons and highlight the current plane")
+	}
+	if asset := get("/shift-hover.js"); !strings.HasPrefix(asset.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatal("Shift-hover input handler is not served as JavaScript")
+	}
 	for _, tc := range []struct{ url, title, returnURL string }{
 		{"/tile?plane=0&x=8&y=10", "Arcanus · (8, 10)", "/?plane=0&amp;tab=map&amp;x=8&amp;y=10"},
 		{"/tile?plane=1&x=32&y=27", "Myrror · (32, 27)", "/?plane=1&amp;tab=map&amp;x=32&amp;y=27"},
@@ -337,7 +346,8 @@ func TestEditorHTTP(t *testing.T) {
 	}
 	for _, tab := range sections {
 		w := do(http.MethodGet, "/?tab="+tab.ID, "", nil)
-		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "<script") {
+		body := strings.Replace(w.Body.String(), `<script src="/shift-hover.js" defer></script>`, "", 1)
+		if w.Code != http.StatusOK || strings.Contains(body, "<script") {
 			t.Fatalf("render %s: %d", tab.ID, w.Code)
 		}
 		if tab.ID == "map" && (!strings.Contains(w.Body.String(), "<svg class=\"world\"") || strings.Contains(w.Body.String(), "ZgotmplZ")) {

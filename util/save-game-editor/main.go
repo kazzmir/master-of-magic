@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed index.html style.css
+//go:embed index.html style.css shift-hover.js
 var assets embed.FS
 
 var layout = template.Must(template.New("index.html").Funcs(template.FuncMap{
@@ -125,13 +125,16 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	const policy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; "
-	w.Header().Set("Content-Security-Policy", policy+"frame-src 'self'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", policy+"script-src 'self'; frame-src 'self'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Method == http.MethodGet && r.URL.Path == "/style.css" {
-		css, _ := assets.ReadFile("style.css")
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		_, _ = w.Write(css)
-		return
+	if r.Method == http.MethodGet {
+		assetType := map[string]string{"/style.css": "text/css", "/shift-hover.js": "text/javascript"}[r.URL.Path]
+		if assetType != "" {
+			data, _ := assets.ReadFile(strings.TrimPrefix(r.URL.Path, "/"))
+			w.Header().Set("Content-Type", assetType+"; charset=utf-8")
+			_, _ = w.Write(data)
+			return
+		}
 	}
 	if r.URL.Path != "/" && r.URL.Path != "/tile" {
 		http.NotFound(w, r)
