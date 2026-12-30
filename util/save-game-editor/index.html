@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Master of Magic · DOS Save Editor</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="catalog.js" defer></script>
+  <script src="save.js" defer></script>
+  <script src="editor.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><p class="eyebrow">MASTER OF MAGIC / CLASSIC DOS</p><h1>Save Game Editor</h1></div>
+    <div class="toolbar">
+      <button id="open" class="primary">Open save</button>
+      <input id="file" type="file" accept=".gam" hidden>
+      <button id="undo" disabled>Undo</button>
+      <button id="redo" disabled>Redo</button>
+      <button id="download" disabled>Download .GAM</button>
+    </div>
+  </header>
+  <div class="statusbar"><span id="file-info">No save open</span><span id="status" role="status" aria-live="polite"></span></div>
+  <main>
+    <section id="welcome" class="card welcome">
+      <p class="eyebrow">OFFLINE EDITOR</p>
+      <h2>Open an original DOS save</h2>
+      <p>Choose a 123,300-byte <code>SAVE*.GAM</code> file. Explore both planes, edit cities and wizards, relocate stacks, or customize heroes.</p>
+      <p>Edits stay in this tab. Download a separate copy when you’re done; your source file is never overwritten.</p>
+    </section>
+    <nav id="tabs" aria-label="Editor section" hidden>
+      <button data-tab="map" aria-pressed="true">World map</button>
+      <button data-tab="wizards" aria-pressed="false">Wizards</button>
+      <button data-tab="cities" aria-pressed="false">Cities</button>
+      <button data-tab="armies" aria-pressed="false">Armies</button>
+      <button data-tab="heroes" aria-pressed="false">Heroes</button>
+    </nav>
+    <div id="workspace"></div>
+  </main>
+</body>
+</html>
