@@ -12,9 +12,11 @@ type section struct{ ID, Title string }
 var sections = []section{{"map", "World map"}, {"wizards", "Wizards"}, {"cities", "Cities"}, {"armies", "Armies"}, {"heroes", "Heroes"}}
 
 type selection struct {
-	Tab   string
-	Index int
-	Tile  point
+	Tab      string
+	Index    int
+	Tile     point
+	Owner    int
+	HasOwner bool
 }
 
 func pageURL(sel selection) string {
@@ -24,12 +26,25 @@ func pageURL(sel selection) string {
 		q.Set("x", fmt.Sprint(sel.Tile.X))
 		q.Set("y", fmt.Sprint(sel.Tile.Y))
 	} else {
-		q.Set("i", fmt.Sprint(sel.Index))
+		if sel.Index >= 0 {
+			q.Set("i", fmt.Sprint(sel.Index))
+		}
+		if sel.HasOwner {
+			q.Set("owner", fmt.Sprint(sel.Owner))
+		}
 	}
 	return "/?" + q.Encode()
 }
 
 type link struct{ Label, URL string }
+type ownedRecord struct {
+	Index, Owner int
+	Label        string
+}
+type recordLink struct {
+	link
+	Current bool
+}
 type picker struct {
 	Label    string
 	Selected int
@@ -127,6 +142,8 @@ type page struct {
 	Selection           selection
 	Title, Detail, Hint string
 	WizardChoices       []option
+	OwnerChoices        []option
+	Records             []recordLink
 	Pickers             []picker
 	Links               []link
 	Forms               []editForm
@@ -136,6 +153,59 @@ type page struct {
 
 func (p page) TileTransform() string {
 	return fmt.Sprintf("translate(%d %d)", tilePixels*p.Selection.Tile.X, tilePixels*p.Selection.Tile.Y)
+}
+
+func (s *save) wizardLabel(i int) string {
+	label := s.wizardName(i)
+	if i == 0 {
+		// The original DOS format reserves player slot zero for the human.
+		label += " (Human)"
+	}
+	return label
+}
+
+// Keep the chosen owner in links and forms. A link directly to a record (for
+// example from the map) can omit the filter and follow that record's owner.
+func (p *page) filterRecords(s *save, records []ownedRecord, selected int) int {
+	owners := make(map[int]bool)
+	for i := range s.players {
+		owners[i] = true
+	}
+	owner := 0
+	for _, r := range records {
+		owners[r.Owner] = true
+		if r.Index == selected {
+			owner = r.Owner
+		}
+	}
+	if p.Selection.HasOwner && owners[p.Selection.Owner] {
+		owner = p.Selection.Owner
+	}
+	p.Selection.Owner, p.Selection.HasOwner = owner, true
+	for i := range owners {
+		p.OwnerChoices = append(p.OwnerChoices, option{i, s.wizardLabel(i)})
+	}
+	slices.SortFunc(p.OwnerChoices, func(a, b option) int { return a.Value - b.Value })
+
+	first, current := -1, -1
+	for _, r := range records {
+		if r.Owner != owner {
+			continue
+		}
+		if first == -1 {
+			first = r.Index
+		}
+		if r.Index == selected {
+			current = selected
+		}
+		url := pageURL(selection{Tab: p.Selection.Tab, Index: r.Index, Owner: owner, HasOwner: true})
+		p.Records = append(p.Records, recordLink{link: link{r.Label, url}, Current: r.Index == selected})
+	}
+	if current == -1 && first != -1 {
+		current = first
+		p.Records[0].Current = true
+	}
+	return current
 }
 
 func firstPoint(s *save) point {
@@ -247,12 +317,7 @@ func (p *page) wizards(s *save) {
 	p.Selection.Index = i
 	a := s.wizard(i)
 	for j := range s.players {
-		label := s.wizardName(j)
-		if j == 0 {
-			// The original DOS format reserves player slot zero for the human.
-			label += " (Human)"
-		}
-		p.WizardChoices = append(p.WizardChoices, option{j, label})
+		p.WizardChoices = append(p.WizardChoices, option{j, s.wizardLabel(j)})
 	}
 	books := []string{"Nature", "Sorcery", "Chaos", "Life", "Death"}
 	basics := []field{
@@ -296,18 +361,18 @@ func (p *page) wizards(s *save) {
 
 func (p *page) cities(s *save) {
 	p.Title = "Cities"
-	if s.cities == 0 {
-		p.Hint = "This save has no cities."
-		return
-	}
-	i := min(max(p.Selection.Index, 0), s.cities-1)
-	p.Selection.Index = i
-	a, opts := s.city(i), make([]option, 0, s.cities)
+	records := make([]ownedRecord, 0, s.cities)
 	for j := range s.cities {
 		a := s.city(j)
-		opts = append(opts, option{j, fmt.Sprintf("%s · %s · %s · #%d", s.cityName(j), s.wizardName(s.u8(a+18)), s.position(a+15), j)})
+		records = append(records, ownedRecord{j, s.u8(a + 18), fmt.Sprintf("%s · %s · #%d", s.cityName(j), s.position(a+15), j)})
 	}
-	p.Pickers = []picker{{"City", i, opts}}
+	i := p.filterRecords(s, records, p.Selection.Index)
+	p.Selection.Index = i
+	if i < 0 {
+		p.Hint = "No cities for " + s.wizardName(p.Selection.Owner) + "."
+		return
+	}
+	a := s.city(i)
 	if pos := s.position(a + 15); pos.valid() {
 		p.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: pos})}}
 	}
@@ -379,26 +444,35 @@ func xpField(s *save, i int) (field, bool) {
 func (p *page) armies(s *save) {
 	p.Title = "Armies"
 	stacks := s.stacks()
-	if len(stacks) == 0 {
-		p.Hint = "This save has no on-map units."
+	records := make([]ownedRecord, 0, len(stacks))
+	i, selected := p.Selection.Index, -1
+	for _, g := range stacks {
+		lead := g.Units[0]
+		if slices.Contains(g.Units, i) {
+			selected = lead
+		}
+		label := fmt.Sprintf("%s · %d units", g.point, len(g.Units))
+		if len(g.Units) == 1 {
+			label = fmt.Sprintf("%s · 1 unit", g.point)
+		}
+		records = append(records, ownedRecord{lead, g.Owner, label})
+	}
+	lead := p.filterRecords(s, records, selected)
+	if lead < 0 {
+		p.Selection.Index = -1
+		p.Hint = "No on-map armies for " + s.wizardName(p.Selection.Owner) + "."
 		return
 	}
-	i := p.Selection.Index
-	j := slices.IndexFunc(stacks, func(g stack) bool { return slices.Contains(g.Units, i) })
-	if j < 0 {
-		j = 0
-		i = stacks[j].Units[0]
+	g := stacks[slices.IndexFunc(stacks, func(g stack) bool { return g.Units[0] == lead })]
+	if lead != selected {
+		i = lead
 	}
 	p.Selection.Index = i
-	g := stacks[j]
-	var stackOpts, unitOpts []option
-	for _, g := range stacks {
-		stackOpts = append(stackOpts, option{g.Units[0], fmt.Sprintf("%s · %s · %d units", s.wizardName(g.Owner), g.point, len(g.Units))})
-	}
+	unitOpts := make([]option, 0, len(g.Units))
 	for _, i := range g.Units {
 		unitOpts = append(unitOpts, option{i, s.unitLabel(i)})
 	}
-	p.Pickers = []picker{{"Stack", g.Units[0], stackOpts}, {"Unit", i, unitOpts}}
+	p.Pickers = []picker{{"Unit", i, unitOpts}}
 	p.Links = []link{{"Show on map", pageURL(selection{Tab: "map", Tile: g.point})}}
 	if _, ok := s.hero(i); ok {
 		p.Links = append(p.Links, link{"Edit hero", pageURL(selection{Tab: "heroes", Index: i})})
@@ -432,23 +506,19 @@ func (p *page) armies(s *save) {
 
 func (p *page) heroes(s *save) {
 	p.Title = "Active heroes"
-	var opts []option
+	var records []ownedRecord
 	for i := range s.units {
 		if h, ok := s.hero(i); ok {
-			opts = append(opts, option{i, fmt.Sprintf("%s · %s", s.unitLabel(i), s.wizardName(h.Owner))})
+			records = append(records, ownedRecord{i, h.Owner, s.unitLabel(i)})
 		}
 	}
-	if len(opts) == 0 {
-		p.Hint = "There are no hired heroes with a linked unit in this save."
+	i := p.filterRecords(s, records, p.Selection.Index)
+	p.Selection.Index = i
+	if i < 0 {
+		p.Hint = "No hired heroes with a linked unit for " + s.wizardName(p.Selection.Owner) + "."
 		return
 	}
-	i := p.Selection.Index
-	if !slices.ContainsFunc(opts, func(o option) bool { return o.Value == i }) {
-		i = opts[0].Value
-	}
-	p.Selection.Index = i
 	h, _ := s.hero(i)
-	p.Pickers = []picker{{"Hero", i, opts}}
 	p.Links = []link{{"Show in army", pageURL(selection{Tab: "armies", Index: i})}}
 	experience, _ := xpField(s, i)
 	basic := group{Fields: []field{textField("Name", "name", s.name(h.Roster+2, 14), 13), experience, integer("Casting skill", "skill", s.i8(h.Stats+6), 0, 127)}}

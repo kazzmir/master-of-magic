@@ -278,6 +278,80 @@ func TestTileSelectionRendersOnlyThePanel(t *testing.T) {
 	}
 }
 
+func TestWizardRecordFilters(t *testing.T) {
+	s := testSave(t)
+	s.players, s.cities, s.units = 3, 3, 4
+	for i, owner := range []int{0, 1, 5} {
+		a := s.city(i)
+		clear(s.data[a : a+114])
+		s.put8(a+18, owner)
+	}
+	for i, owner := range []int{0, 0, 1, 5} {
+		a := s.unit(i)
+		clear(s.data[a : a+32])
+		s.put8(a, owner) // Put each owner's units at a different X coordinate.
+		s.put8(a+3, owner)
+		s.put8(a+5, 35)
+		s.put8(a+6, -1)
+	}
+	for i, owner := range map[int]int{1: 0, 2: 1} {
+		a := s.unit(i)
+		s.put8(a+5, i)
+		s.put8(a+6, 0)
+		s.put16(s.wizard(owner)+118, i)
+	}
+	app := newEditor("127.0.0.1:8080")
+	app.current, app.downloaded = s, s
+	for _, tc := range []struct {
+		tab                   string
+		human, rival, neutral int
+	}{
+		{"cities", 0, 1, 2},
+		{"armies", 0, 2, 3},
+		{"heroes", 1, 2, -1},
+	} {
+		t.Run(tc.tab, func(t *testing.T) {
+			check := func(query string, owner, record int) page {
+				t.Helper()
+				u, err := url.Parse("/?tab=" + tc.tab + query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p := makePage(s, parseSelection(u.Query(), point{}), false)
+				if !p.Selection.HasOwner || p.Selection.Owner != owner || p.Selection.Index != record {
+					t.Fatalf("%s: got selection %+v, want owner %d / record %d", query, p.Selection, owner, record)
+				}
+				if record < 0 {
+					if len(p.Records) != 0 || len(p.Forms) != 0 || p.Hint == "" {
+						t.Fatal("empty filter should display a message and no records or forms")
+					}
+				} else if len(p.Records) != 1 || !p.Records[0].Current || !strings.Contains(p.Records[0].URL, "owner="+strconv.Itoa(owner)) {
+					t.Fatalf("expected only the selected wizard's record: %+v", p.Records)
+				}
+				return p
+			}
+			check("", 0, tc.human)
+			check("&owner=1&i="+strconv.Itoa(tc.human), 1, tc.rival)
+			check("&i="+strconv.Itoa(tc.rival), 1, tc.rival)
+			check("&owner=2", 2, -1)
+			if tc.neutral >= 0 {
+				check("&owner=5", 5, tc.neutral)
+			}
+			if tc.tab == "armies" {
+				check("&owner=0&i=1", 0, 1) // Keep a non-lead unit selected.
+			}
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://"+app.host+"/?tab="+tc.tab+"&owner=1", nil))
+			if body := w.Body.String(); w.Code != http.StatusOK ||
+				!strings.Contains(body, `name="owner" value="1" aria-current="true"`) ||
+				!strings.Contains(body, `aria-label="Matching records"`) ||
+				strings.Contains(body, "Show City") || strings.Contains(body, "Show Stack") || strings.Contains(body, "Show Hero") {
+				t.Fatal("expected owner buttons and direct links in place of the unfiltered picker")
+			}
+		})
+	}
+}
+
 func TestWizardButtons(t *testing.T) {
 	app := newEditor("127.0.0.1:8080")
 	s := testSave(t)

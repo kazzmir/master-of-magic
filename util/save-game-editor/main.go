@@ -72,7 +72,14 @@ func parseSelection(q url.Values, fallback point) selection {
 		}
 		return def
 	}
-	return selection{q.Get("tab"), n("i", 0), point{n("plane", fallback.Plane), n("x", fallback.X), n("y", fallback.Y)}}
+	owner, err := strconv.Atoi(q.Get("owner"))
+	return selection{
+		Tab:      q.Get("tab"),
+		Index:    n("i", -1),
+		Tile:     point{n("plane", fallback.Plane), n("x", fallback.X), n("y", fallback.Y)},
+		Owner:    owner,
+		HasOwner: err == nil,
+	}
 }
 
 func safeReturn(s *save, raw string) selection {

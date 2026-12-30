@@ -51,6 +51,8 @@ button.primary { color: #271c10; background: var(--gold); border-color: var(--go
 .welcome { max-width: 42rem; margin-top: .5rem; padding: clamp(1rem, 4vw, 2.2rem); }
 .layout { display: grid; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); }
 .record { max-width: 58rem; }
+.record-list { display: grid; gap: .3rem; max-height: 14rem; overflow: auto; padding: .25rem; margin: 0; list-style: none; }
+.record-list .button { width: 100%; overflow-wrap: anywhere; }
 .flow { display: grid; gap: 1rem; min-width: 0; }
 .field-grid { display: grid; gap: .65rem .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.2rem), 1fr)); }
 .field { display: grid; align-content: start; gap: .25rem; min-width: 0; font-size: .88rem; }

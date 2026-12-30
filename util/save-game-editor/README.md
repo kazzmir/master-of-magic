@@ -15,6 +15,8 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080/) in your browser, or use the
 
 ## What you can edit
 
+In **Cities**, **Armies**, and **Heroes**, click a wizard’s button to see only their records. Neutral records have a **Neutral** button when present. Click a record to open it.
+
 - **World map:** Arcanus and Myrror, with city and stack markers that link to their editors. Click **Arcanus** or **Myrror** to switch planes. Click a tile, hold Shift while moving the pointer over tiles, or enter coordinates in **Tile details**. A bright red outline marks the selected tile. Selection updates its panel without changing the map’s scroll position. Repaint ordinary land, change resources, or toggle corruption. Terrain painting updates the affected movement costs but does not generate neighboring transition art. It does not reshape the coast, alter rivers or nodes, or rebuild landmasses, road connections, or land/sea connectivity tables.
 - **Wizards:** Names, banners, gold, mana, fame, remaining casting skill, spellbooks, and retorts. Editing spellbooks does not change the spell library.
 - **Cities:** Names, population, growth progress, farmers, and building states. Building states include *Replaced* (superseded by an upgrade) and *Sold / destroyed*. Adding the building currently under construction switches production to Trade Goods. The game recalculates other city yields. The editor does not enforce building prerequisites or change ownership.

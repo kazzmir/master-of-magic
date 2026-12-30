@@ -111,9 +111,21 @@
         {{range .WizardChoices}}<button type="submit" name="i" value="{{.Value}}" {{if eq .Value $.Selection.Index}}aria-current="true"{{end}}>{{.Label}}</button>{{end}}
       </form>
     {{end}}
+    {{if .OwnerChoices}}
+      <form method="get" class="actions" aria-label="Filter by wizard">
+        <input type="hidden" name="tab" value="{{.Selection.Tab}}">
+        {{range .OwnerChoices}}<button type="submit" name="owner" value="{{.Value}}" {{if eq .Value $.Selection.Owner}}aria-current="true"{{end}}>{{.Label}}</button>{{end}}
+      </form>
+    {{end}}
+    {{if .Records}}
+      <ul class="record-list" aria-label="Matching records">
+        {{range .Records}}<li><a class="button" href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+      </ul>
+    {{end}}
     {{range .Pickers}}
       <form method="get" class="picker">
         <input type="hidden" name="tab" value="{{$.Selection.Tab}}">
+        {{if $.Selection.HasOwner}}<input type="hidden" name="owner" value="{{$.Selection.Owner}}">{{end}}
         <label class="field">{{.Label}}
           {{$current := .Selected}}
           <select name="i">{{range .Choices}}<option value="{{.Value}}" {{if eq .Value $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>
