@@ -457,6 +457,8 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
 
 func TestCastSummonHero(test *testing.T) {
     doTest := func (spellName string, expectChampion bool) {
+        test.Helper()
+
         gameEvents := make(chan GameEvent, 10)
 
         model := MakeGameModel(
@@ -511,6 +513,56 @@ func TestCastSummonHero(test *testing.T) {
 
     doTest("Summon Hero", false)
     doTest("Summon Champion", true)
+
+    testIncarnation := func() {
+        test.Helper()
+
+        gameEvents := make(chan GameEvent, 10)
+
+        model := MakeGameModel(
+            terrain.MakeFakeTerrainData(),
+            setup.NewGameSettings{
+                LandSize: -1,
+            },
+            nil, // game settings
+            data.PlaneArcanus,
+            gameEvents,
+            make(map[int]map[herolib.HeroType]string),
+            spellbook.Spells{},
+            nil, // artifact pool
+            nil, // building infos
+            nil, // data provider
+        )
+
+        wizardData := setup.WizardCustom{
+            // contents probably dont matter
+        }
+
+        player := model.AddPlayer(wizardData, false)
+        _ = player
+
+        var eventGroup EventGroup
+
+        model.doCastSpell(player, spellbook.Spell{Name: "Incarnation"}, &eventGroup)
+
+        hiredTorin := false
+
+        for _, event := range eventGroup.Events {
+            switch event.(type) {
+                case *GameEventHireHero:
+                    hire := event.(*GameEventHireHero)
+                    if hire.Hero.HeroType == herolib.HeroTorin {
+                        hiredTorin = true
+                    }
+            }
+        }
+
+        if ! hiredTorin {
+            test.Errorf("Incarnation spell failed")
+        }
+    }
+
+    testIncarnation()
 }
 
 /* TODO: need tests for these spells
