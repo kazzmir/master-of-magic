@@ -33,4 +33,4 @@ From the repository root:
 go test ./util/save-game-editor
 ```
 
-The tests use the existing DOS save fixture under `game/magic/load/files/`. ReMoM was consulted only as a format reference. The editor has no runtime dependency on it.
+The tests use the existing DOS save fixture under `game/magic/load/files/`.
