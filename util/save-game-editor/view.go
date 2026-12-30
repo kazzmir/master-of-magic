@@ -241,7 +241,12 @@ func (p *page) wizards(s *save) {
 	p.Selection.Index = i
 	a := s.wizard(i)
 	for j := range s.players {
-		p.WizardChoices = append(p.WizardChoices, option{j, s.wizardName(j)})
+		label := s.wizardName(j)
+		if j == 0 {
+			// The original DOS format reserves player slot zero for the human.
+			label += " (Human)"
+		}
+		p.WizardChoices = append(p.WizardChoices, option{j, label})
 	}
 	books := []string{"Nature", "Sorcery", "Chaos", "Life", "Death"}
 	basics := []field{

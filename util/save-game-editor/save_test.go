@@ -236,6 +236,9 @@ func TestWizardButtons(t *testing.T) {
 	s := testSave(t)
 	s.players = 2
 	s.put16(oGame, s.players)
+	if err := s.setName(s.wizard(0)+1, 20, "Merlin"); err != nil {
+		t.Fatal(err)
+	}
 	s.put16(s.wizard(0)+0x356, 100)
 	s.put16(s.wizard(1)+0x356, 200)
 	app.current, app.downloaded = s, s
@@ -250,6 +253,7 @@ func TestWizardButtons(t *testing.T) {
 		}
 		if strings.Count(body, `<button type="submit" name="i"`) != 2 ||
 			!strings.Contains(body, `name="i" value="`+tc.index+`" aria-current="true"`) ||
+			!strings.Contains(body, `>Merlin (Human)</button>`) || strings.Count(body, " (Human)</button>") != 1 ||
 			strings.Contains(body, `<select name="i">`) || strings.Contains(body, "Show Wizard") {
 			t.Fatalf("wizard %s selection buttons not rendered correctly", tc.index)
 		}
