@@ -58,6 +58,7 @@ import (
     settingslib "github.com/kazzmir/master-of-magic/game/magic/settings"
     "github.com/kazzmir/master-of-magic/lib/lbx"
     "github.com/kazzmir/master-of-magic/lib/font"
+    "github.com/kazzmir/master-of-magic/lib/set"
     "github.com/kazzmir/master-of-magic/lib/coroutine"
     "github.com/kazzmir/master-of-magic/lib/fraction"
     "github.com/kazzmir/master-of-magic/lib/system"
@@ -2374,8 +2375,8 @@ func (animator *gameCastAnimator) DoCastOnMap(tileX int, tileY int, animationInd
     animator.game.doCastOnMap(animator.yield, tileX, tileY, animationIndex, soundIndex, update)
 }
 
-func (animator *gameCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player) {
-    animator.game.showCityEarthquake(animator.yield, city, player)
+func (animator *gameCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[buildinglib.Building]) {
+    animator.game.showCityEarthquake(animator.yield, city, player, destroyed)
 }
 
 func (animator *gameCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {

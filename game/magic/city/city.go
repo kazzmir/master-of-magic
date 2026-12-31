@@ -162,6 +162,31 @@ func MakeCity(name string, x int, y int, race data.Race, buildingInfo buildingli
     return &city
 }
 
+func (city *City) Clone() *City {
+    return &City{
+        Name: city.Name,
+        X: city.X,
+        Y: city.Y,
+        Race: city.Race,
+        Population: city.Population,
+        Farmers: city.Farmers,
+        Workers: city.Workers,
+        Rebels: city.Rebels,
+        Plane: city.Plane,
+        Outpost: city.Outpost,
+        Buildings: city.Buildings.Clone(),
+        Enchantments: city.Enchantments.Clone(),
+        CatchmentProvider: city.CatchmentProvider,
+        CityServices: city.CityServices,
+        ReignProvider: city.ReignProvider,
+        SoldBuilding: city.SoldBuilding,
+        Production: city.Production,
+        ProducingBuilding: city.ProducingBuilding,
+        ProducingUnit: city.ProducingUnit,
+        BuildingInfo: city.BuildingInfo,
+    }
+}
+
 func (city *City) GetPlanePoint() data.PlanePoint {
     return data.PlanePoint{
         Plane: city.Plane,

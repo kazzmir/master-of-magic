@@ -60,7 +60,7 @@ type CastAnimator interface {
     DoMoveCamera(tileX int, tileY int)
     DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment)
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
-    ShowCityEarthquake(city *citylib.City, player *playerlib.Player)
+    ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
     DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
     DoCastChangeTerrain(tileX int, tileY int)
     DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player)
@@ -660,7 +660,16 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 city, owner := model.FindCity(tileX, tileY, model.Plane)
                 if city != nil {
                     animator.PlaySound(spell.Sound)
-                    animator.ShowCityEarthquake(city, owner)
+
+                    // we could clone the city, call model.DoEarthquake on the original city first,
+                    // pass in the clone to ShowCityEarthquake along with the buildings that got
+                    // destroyed, and then the updated buildings would be that set
+
+                    clonedCity := city.Clone()
+                    _, _, buildings := model.DoEarthquake(city, player)
+                    destroyed := set.NewSet(buildings...)
+
+                    animator.ShowCityEarthquake(clonedCity, owner, destroyed)
                 }
 
                 animator.Pause()
@@ -1828,7 +1837,7 @@ func (model *GameModel) doSummonUnit(player *playerlib.Player, unit units.Unit, 
     }
 }
 
-func (game *Game) showCityEarthquake(yield coroutine.YieldFunc, city *citylib.City, player *playerlib.Player) {
+func (game *Game) showCityEarthquake(yield coroutine.YieldFunc, city *citylib.City, player *playerlib.Player, destroyed *set.Set[buildinglib.Building]) {
     ui, quit, updateDestroyed, err := cityview.MakeEarthquakeView(game.Cache, city, player)
     if err != nil {
         log.Printf("Error making new building view: %v", err)
@@ -1854,9 +1863,6 @@ func (game *Game) showCityEarthquake(yield coroutine.YieldFunc, city *citylib.Ci
             return
         }
     }
-
-    _, _, buildings := game.Model.DoEarthquake(city, player)
-    destroyed := set.NewSet(buildings...)
 
     updateDestroyed(destroyed)
 
