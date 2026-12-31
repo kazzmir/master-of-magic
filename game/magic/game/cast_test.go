@@ -613,7 +613,6 @@ func TestCastSummonHero(test *testing.T) {
 
 /* TODO: need tests for these spells
 "Floating Island"
-"Incarnation"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
