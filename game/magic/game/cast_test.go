@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+    "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
@@ -637,12 +638,52 @@ func TestCastSubversion(test *testing.T) {
     test.Fatal("casting Subversion did not produce a GameEventSubversion")
 }
 
+func TestCastDeathWish(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    spearmen := units.BarbarianSpearmen
+    spearmen.Resistance = 0
+    unit := enemy.AddUnit(units.MakeOverworldUnitFromUnit(spearmen, 0, 0, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider()))
+    if resistance := combat.GetResistanceFor(unit, data.DeathMagic); resistance != 0 {
+        test.Fatalf("enemy unit has Death Magic resistance %d, want 0", resistance)
+    }
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Death Wish", Magic: data.DeathMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        cast, ok := event.(*GameEventCastGlobalEnchantment)
+        if !ok || cast.Enchantment != data.DeathWish || cast.After == nil {
+            continue
+        }
+
+        cast.After()
+        if enemy.FindStackByUnit(unit) != nil {
+            test.Error("Death Wish did not remove the enemy unit with zero Death Magic resistance")
+        }
+        return
+    }
+    test.Fatal("casting Death Wish did not produce a global enchantment event with an effect")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Death Wish"
 "Black Wind"
 "Stasis"
 "Spell Binding"
