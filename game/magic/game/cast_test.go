@@ -611,12 +611,37 @@ func TestCastSummonHero(test *testing.T) {
     testIncarnation()
 }
 
+func TestCastSubversion(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    player := model.AddPlayer(setup.WizardCustom{}, false)
+
+    var eventGroup EventGroup
+    model.doCastSpell(player, spellbook.Spell{Name: "Subversion"}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        if _, ok := event.(*GameEventSubversion); ok {
+            return
+        }
+    }
+    test.Fatal("casting Subversion did not produce a GameEventSubversion")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Subversion"
 "Death Wish"
 "Black Wind"
 "Stasis"
