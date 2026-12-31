@@ -804,12 +804,71 @@ func TestCastSpellBinding(test *testing.T) {
     test.Fatal("casting Spell Binding did not produce a GameEventSpellBinding")
 }
 
+func TestCastGreatUnsummoning(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+        model.GetMap(plane).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+    }
+    addUnit := func(owner *playerlib.Player, kind units.Unit, plane data.Plane) *units.OverworldUnit {
+        // Make every unit that is eligible for unsummoning fail its resistance roll.
+        kind.Resistance = 0
+        unit := units.MakeOverworldUnitFromUnit(kind, x, y, plane, owner.Wizard.Banner, owner.MakeExperienceInfo(), owner.MakeUnitEnchantmentProvider())
+        owner.AddUnit(unit)
+        return unit
+    }
+    friendlySpirit := addUnit(caster, units.MagicSpirit, data.PlaneArcanus)
+    enemySpirit := addUnit(enemy, units.MagicSpirit, data.PlaneMyrror)
+    lockedSpirit := addUnit(enemy, units.MagicSpirit, data.PlaneMyrror)
+    lockedSpirit.AddEnchantment(data.UnitEnchantmentSpellLock)
+    spearmen := addUnit(enemy, units.BarbarianSpearmen, data.PlaneMyrror)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Great Unsummoning", Magic: data.SorceryMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        cast, ok := event.(*GameEventCastGlobalEnchantment)
+        if !ok || cast.Enchantment != data.GreatUnsummoning || cast.After == nil {
+            continue
+        }
+
+        cast.After()
+        if caster.FindStackByUnit(friendlySpirit) != nil {
+            test.Error("Great Unsummoning did not remove the caster's Magic Spirit")
+        }
+        if enemy.FindStackByUnit(enemySpirit) != nil {
+            test.Error("Great Unsummoning did not remove the enemy's unprotected Magic Spirit")
+        }
+        if enemy.FindStackByUnit(lockedSpirit) == nil {
+            test.Error("Great Unsummoning removed a Magic Spirit protected by Spell Lock")
+        }
+        if enemy.FindStackByUnit(spearmen) == nil {
+            test.Error("Great Unsummoning removed a normal unit")
+        }
+        return
+    }
+    test.Fatal("casting Great Unsummoning did not produce a global enchantment event with an effect")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Great Unsummoning"
 "Nature's Cures"
 "Resurrection"
 "Earthquake"
