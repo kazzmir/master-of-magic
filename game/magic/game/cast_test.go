@@ -953,17 +953,6 @@ func TestCastResurrection(test *testing.T) {
     test.Fatal("casting Resurrection did not produce a GameEventResurrectHero")
 }
 
-type earthquakeCastAnimator struct {
-    NoCastAnimator
-    city *citylib.City
-    owner *playerlib.Player
-}
-
-func (animator *earthquakeCastAnimator) ShowCityEarthquake(city *citylib.City, owner *playerlib.Player) {
-    animator.city = city
-    animator.owner = owner
-}
-
 func TestCastEarthquake(test *testing.T) {
     model := MakeGameModel(
         terrain.MakeFakeTerrainData(),
@@ -984,6 +973,7 @@ func TestCastEarthquake(test *testing.T) {
     arcanus := model.GetMap(data.PlaneArcanus)
     arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
     city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
+    city.AddBuilding(buildinglib.BuildingParthenon)
     enemy.AddCity(city)
 
     var eventGroup EventGroup
@@ -995,13 +985,17 @@ func TestCastEarthquake(test *testing.T) {
             continue
         }
 
-        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
-        /*
-        if animator.city != city || animator.owner != enemy {
-            test.Error("Earthquake did not invoke the city effect for the selected enemy city and its owner")
+        // A building has a 15% chance to collapse per quake. Allow enough
+        // attempts that a working spell is exceedingly unlikely to miss every time.
+        const attempts = 256
+        animator := &NoCastAnimator{}
+        for range attempts {
+            target.SelectedFunc(animator, model, x, y)
+            if !city.Buildings.Contains(buildinglib.BuildingParthenon) {
+                return
+            }
         }
-        */
-        return
+        test.Fatalf("Earthquake did not destroy the enemy city's Parthenon after %d attempts with a no-op animator", attempts)
     }
     test.Fatal("Earthquake did not request an enemy city target")
 }
