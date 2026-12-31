@@ -679,12 +679,60 @@ func TestCastDeathWish(test *testing.T) {
     test.Fatal("casting Death Wish did not produce a global enchantment event with an effect")
 }
 
+func TestCastBlackWind(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    addSpearmen := func(resistance int) units.StackUnit {
+        spearmen := units.BarbarianSpearmen
+        spearmen.Resistance = resistance
+        return enemy.AddUnit(units.MakeOverworldUnitFromUnit(spearmen, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider()))
+    }
+
+    // Black Wind rolls 1–10 against resistance minus 1, so neither outcome depends on the roll.
+    vulnerable := addSpearmen(1)
+    resistant := addSpearmen(11)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Black Wind", Magic: data.DeathMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyUnit {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        if enemy.FindStackByUnit(vulnerable) != nil {
+            test.Error("Black Wind did not remove the vulnerable unit")
+        }
+        if enemy.FindStackByUnit(resistant) == nil {
+            test.Error("Black Wind removed the resistant unit")
+        }
+        return
+    }
+    test.Fatal("Black Wind did not request an enemy unit target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Black Wind"
 "Stasis"
 "Spell Binding"
 "Great Unsummoning"
