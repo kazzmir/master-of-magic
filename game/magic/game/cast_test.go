@@ -912,12 +912,51 @@ func TestCastNaturesCures(test *testing.T) {
     test.Fatal("Nature's Cures did not request a friendly unit target")
 }
 
+func TestCastResurrection(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+    brax := caster.HeroPool[herolib.HeroBrax]
+    brax.SetStatus(herolib.StatusDead)
+    // Torin is summoned by Incarnation and isn't eligible for Resurrection.
+    caster.HeroPool[herolib.HeroTorin].SetStatus(herolib.StatusDead)
+
+    spell := spellbook.Spell{Name: "Resurrection", Magic: data.LifeMagic}
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spell, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        resurrection, ok := event.(*GameEventResurrectHero)
+        if !ok {
+            continue
+        }
+
+        if resurrection.Player != caster || resurrection.Spell != spell {
+            test.Error("Resurrection event did not carry the caster and spell")
+        }
+        if len(resurrection.Heroes) != 1 || resurrection.Heroes[0] != brax {
+            test.Error("Resurrection should offer only Brax, not Torin or any living hero")
+        }
+        return
+    }
+    test.Fatal("casting Resurrection did not produce a GameEventResurrectHero")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Resurrection"
 "Earthquake"
 "Ice Storm"
 "Fire Storm"
