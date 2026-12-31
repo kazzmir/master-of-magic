@@ -952,12 +952,63 @@ func TestCastResurrection(test *testing.T) {
     test.Fatal("casting Resurrection did not produce a GameEventResurrectHero")
 }
 
+type earthquakeCastAnimator struct {
+    NoCastAnimator
+    city *citylib.City
+    owner *playerlib.Player
+}
+
+func (animator *earthquakeCastAnimator) ShowCityEarthquake(city *citylib.City, owner *playerlib.Player) {
+    animator.city = city
+    animator.owner = owner
+}
+
+func TestCastEarthquake(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    arcanus := model.GetMap(data.PlaneArcanus)
+    arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
+    enemy.AddCity(city)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Earthquake", Magic: data.NatureMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyCity {
+            continue
+        }
+
+        animator := &earthquakeCastAnimator{}
+        target.SelectedFunc(animator, model, x, y)
+        if animator.city != city || animator.owner != enemy {
+            test.Error("Earthquake did not invoke the city effect for the selected enemy city and its owner")
+        }
+        return
+    }
+    test.Fatal("Earthquake did not request an enemy city target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Earthquake"
 "Ice Storm"
 "Fire Storm"
 "Disjunction", "Disjunction True"
