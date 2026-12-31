@@ -728,6 +728,49 @@ func TestCastBlackWind(test *testing.T) {
     test.Fatal("Black Wind did not request an enemy unit target")
 }
 
+func TestCastStasis(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    var targets []units.StackUnit
+    for _, kind := range []units.Unit{units.BarbarianSpearmen, units.BarbarianSwordsmen} {
+        targets = append(targets, enemy.AddUnit(units.MakeOverworldUnitFromUnit(kind, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())))
+    }
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Stasis", Magic: data.SorceryMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyUnit {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        for _, unit := range targets {
+            if got := unit.GetBusy(); got != units.BusyStatusStasis {
+                test.Errorf("%s has status %v after Stasis, want %v", unit.GetRawUnit().Name, got, units.BusyStatusStasis)
+            }
+        }
+        return
+    }
+    test.Fatal("Stasis did not request an enemy unit target")
+}
+
 func TestCastSpellBinding(test *testing.T) {
     model := MakeGameModel(
         terrain.MakeFakeTerrainData(),
@@ -766,7 +809,6 @@ func TestCastSpellBinding(test *testing.T) {
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Stasis"
 "Great Unsummoning"
 "Nature's Cures"
 "Resurrection"
