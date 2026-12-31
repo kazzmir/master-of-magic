@@ -864,12 +864,59 @@ func TestCastGreatUnsummoning(test *testing.T) {
     test.Fatal("casting Great Unsummoning did not produce a global enchantment event with an effect")
 }
 
+func TestCastNaturesCures(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    const x, y = 0, 0
+    model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    addWoundedUnit := func(kind units.Unit) *units.OverworldUnit {
+        unit := units.MakeOverworldUnitFromUnit(kind, x, y, data.PlaneArcanus, caster.Wizard.Banner, caster.MakeExperienceInfo(), caster.MakeUnitEnchantmentProvider())
+        unit.AdjustHealth(-3)
+        caster.AddUnit(unit)
+        return unit
+    }
+    spearmen := addWoundedUnit(units.BarbarianSpearmen)
+    skeletons := addWoundedUnit(units.Skeleton)
+    skeletonHealth := skeletons.GetHealth()
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Nature's Cures", Magic: data.NatureMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeFriendlyUnit {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        if got, want := spearmen.GetHealth(), spearmen.GetMaxHealth(); got != want {
+            test.Errorf("spearmen have %d health after Nature's Cures, want full health (%d)", got, want)
+        }
+        if got := skeletons.GetHealth(); got != skeletonHealth {
+            test.Errorf("skeletons have %d health after Nature's Cures, want unchanged health (%d)", got, skeletonHealth)
+        }
+        return
+    }
+    test.Fatal("Nature's Cures did not request a friendly unit target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Nature's Cures"
 "Resurrection"
 "Earthquake"
 "Ice Storm"
