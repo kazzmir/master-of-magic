@@ -455,6 +455,52 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
     }
 }
 
+func TestCastPlaneShift(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    const x, y = 0, 0
+    for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+        model.GetMap(plane).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+    }
+
+    player := model.AddPlayer(setup.WizardCustom{}, false)
+    unit := player.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, data.PlaneArcanus, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider()))
+
+    var eventGroup EventGroup
+    model.doCastSpell(player, spellbook.Spell{Name: "Plane Shift"}, &eventGroup)
+
+    var selection *GameEventSelectLocationForSpell
+    for _, event := range eventGroup.Events {
+        if target, ok := event.(*GameEventSelectLocationForSpell); ok && target.LocationType == LocationTypeFriendlyUnit {
+            selection = target
+            break
+        }
+    }
+    if selection == nil {
+        test.Fatal("Plane Shift did not request a friendly unit target")
+    }
+
+    selection.SelectedFunc(&NoCastAnimator{}, model, x, y)
+
+    if got := unit.GetPlane(); got != data.PlaneMyrror {
+        test.Errorf("unit is on %v after Plane Shift, want %v", got, data.PlaneMyrror)
+    }
+    if gotX, gotY := unit.GetX(), unit.GetY(); gotX != x || gotY != y {
+        test.Errorf("unit moved to (%d, %d), want (%d, %d) after Plane Shift", gotX, gotY, x, y)
+    }
+}
+
 func TestCastSummonHero(test *testing.T) {
     doTest := func (spellName string, expectChampion bool) {
         test.Helper()
@@ -571,7 +617,6 @@ func TestCastSummonHero(test *testing.T) {
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Plane Shift"
 "Subversion"
 "Death Wish"
 "Black Wind"
