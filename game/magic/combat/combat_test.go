@@ -899,6 +899,47 @@ func TestBattlefieldEnchantmentsModifyRangedStrength(test *testing.T) {
     }
 }
 
+func TestBattlefieldEnchantmentsModifyShortRangeStrength(test *testing.T) {
+    abilities := []data.AbilityType{data.AbilityThrown, data.AbilityFireBreath, data.AbilityLightningBreath}
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        team Team
+        enchantments []data.CombatEnchantment // cast by the attacking army
+        strength, want float32
+    }{
+        {"Black Prayer weakens enemies", units.BarbarianSpearmen, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 3, 2},
+        {"Black Prayer leaves allies alone", units.BarbarianSpearmen, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 3, 3},
+        {"True Light strengthens Life units", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 4},
+        {"True Light weakens Death units", units.ShadowDemons, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 2},
+        {"True Light leaves Nature units alone", units.Sprites, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 3},
+        {"Darkness and True Light cancel", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 3, 3},
+        {"penalties stack and clamp at zero", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer, data.CombatEnchantmentTrueLight}, 1, 0},
+        {"True Light does not grant new attacks", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 0, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            base := scenario.base
+            base.Abilities = nil
+            if scenario.strength > 0 {
+                for _, ability := range abilities {
+                    base.Abilities = append(base.Abilities, data.MakeAbilityValue(ability, scenario.strength))
+                }
+            }
+            overworld := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            unit := &ArmyUnit{Unit: overworld, Team: scenario.team, Model: model}
+            for _, enchantment := range scenario.enchantments {
+                model.AttackingArmy.AddEnchantment(enchantment)
+            }
+            for _, ability := range abilities {
+                if got := unit.GetAbilityValue(ability); got != scenario.want {
+                    test.Errorf("%v strength = %v, want %v", ability, got, scenario.want)
+                }
+            }
+        })
+    }
+}
+
 func TestRangedAttack(test *testing.T){
     defendingArmy := &Army{
         Player: playerlib.MakePlayer(setup.WizardCustom{}, false, 1, 1, map[herolib.HeroType]string{}, &playerlib.NoGlobalEnchantments{}),

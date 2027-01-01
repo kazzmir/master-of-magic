@@ -980,22 +980,12 @@ func (unit *ArmyUnit) GetAbilityValue(ability data.AbilityType) float32 {
                 }
             }
 
-            if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlackPrayer, oppositeTeam(unit.Team)) {
-                modifier -= 1
-            }
-
             // count metal fires, but only if flame blade is not active
             if unit.Unit.GetRace() != data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentMetalFires, unit.Team) && !unit.HasEnchantment(data.UnitEnchantmentFlameBlade) {
                 modifier += 1
             }
 
-            if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
-                switch unit.GetRealm() {
-                    case data.DeathMagic: modifier += 1
-                    case data.LifeMagic: modifier -= 1
-                }
-            }
-
+            modifier += float32(unit.battlefieldAttackStrengthModifier())
             modifier += float32(unit.Model.GetLeadershipBonus(unit)) / 2
 
             final := value + modifier
@@ -1026,13 +1016,7 @@ func (unit *ArmyUnit) GetAbilityValue(ability data.AbilityType) float32 {
                 }
             }
 
-            if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
-                switch unit.GetRealm() {
-                    case data.DeathMagic: modifier += 1
-                    case data.LifeMagic: modifier -= 1
-                }
-            }
-
+            modifier += float32(unit.battlefieldAttackStrengthModifier())
             modifier += float32(unit.Model.GetLeadershipBonus(unit)) / 2
 
             final := value + modifier
@@ -1364,6 +1348,21 @@ func (unit *ArmyUnit) GetRangedAttackPower() int {
         }
     }
 
+    modifier += unit.battlefieldAttackStrengthModifier()
+    modifier += unit.Model.GetLeadershipBonus(unit) / 2
+
+    final := unit.Unit.GetRangedAttackPower() + modifier
+
+    if shattered && final > 0 {
+        return 1
+    }
+
+    return max(0, final)
+}
+
+// Common attack strength modifiers from Black Prayer, Darkness, and True Light.
+func (unit *ArmyUnit) battlefieldAttackStrengthModifier() int {
+    modifier := 0
     if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlackPrayer, oppositeTeam(unit.Team)) {
         modifier--
     }
@@ -1383,15 +1382,7 @@ func (unit *ArmyUnit) GetRangedAttackPower() int {
         }
     }
 
-    modifier += unit.Model.GetLeadershipBonus(unit) / 2
-
-    final := unit.Unit.GetRangedAttackPower() + modifier
-
-    if shattered && final > 0 {
-        return 1
-    }
-
-    return max(0, final)
+    return modifier
 }
 
 func (unit *ArmyUnit) GetHolyBonusModifier() int {
