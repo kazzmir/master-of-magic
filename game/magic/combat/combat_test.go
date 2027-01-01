@@ -3220,6 +3220,78 @@ func TestRemoteRaiseDead(test *testing.T) {
     }
 }
 
+func TestEarthToMudMovement(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        ability data.AbilityType
+        startsInMud, entersMud bool
+        wantMoves int
+    }{
+        {"walking into mud", units.BarbarianSpearmen, data.AbilityNone, false, true, 0},
+        {"walking from mud to mud", units.BarbarianSpearmen, data.AbilityNone, true, true, 0},
+        {"walking out of mud", units.BarbarianSpearmen, data.AbilityNone, true, false, 3},
+        {"non-corporeal", units.BarbarianSpearmen, data.AbilityNonCorporeal, false, true, 0},
+        {"flying", units.Gargoyle, data.AbilityNone, false, true, 3},
+        {"swimming", units.LizardSpearmen, data.AbilityNone, false, true, 3},
+        {"merging", units.BarbarianSpearmen, data.AbilityMerging, false, true, 3},
+        {"teleporting", units.BarbarianSpearmen, data.AbilityTeleporting, false, true, 3},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            base := scenario.base
+            if scenario.ability != data.AbilityNone {
+                base.Abilities = []data.Ability{data.MakeAbility(scenario.ability)}
+            }
+            overworld := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            model := &CombatModel{Tiles: [][]Tile{{{Mud: scenario.startsInMud}, {Mud: scenario.entersMud}}}}
+            unit := &ArmyUnit{Unit: overworld, Model: model, MovesLeft: fraction.FromInt(4)}
+            model.setTileUnit(0, 0, unit)
+
+            if died := model.MoveUnit(unit, 1, 0); died || model.GetUnit(1, 0) != unit {
+                test.Fatal("unit did not enter the destination tile")
+            }
+            if want := fraction.FromInt(scenario.wantMoves); !unit.MovesLeft.Equals(want) {
+                test.Errorf("movement left = %v, want %v", unit.MovesLeft, want)
+            }
+        })
+    }
+}
+
+func TestEarthToMudPathfinding(test *testing.T) {
+    model := &CombatModel{
+        Tiles: [][]Tile{make([]Tile, 7)},
+        DefendingArmy: &Army{},
+        AttackingArmy: &Army{},
+    }
+    overworld := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+    unit := &ArmyUnit{Unit: overworld, Team: TeamAttacker, Model: model, MovesLeft: fraction.FromInt(4), Paths: make(map[image.Point]pathfinding.Path)}
+    model.AttackingArmy.AddArmyUnit(unit)
+    model.setTileUnit(0, 0, unit)
+
+    if _, ok := model.FindPath(unit, 2, 0, false); !ok {
+        test.Fatal("expected to be able to cross two dry tiles")
+    }
+    model.CreateEarthToMud(3, 0)
+    if len(unit.Paths) != 0 {
+        test.Error("Earth to Mud left cached paths intact")
+    }
+    if _, ok := model.FindPath(unit, 1, 0, false); !ok {
+        test.Error("a walker should be able to enter mud as its last step")
+    }
+    if _, ok := model.FindPath(unit, 2, 0, false); ok {
+        test.Error("a walker should not be able to continue after the first mud tile")
+    }
+
+    // AI can plan through mud over multiple turns, but cannot walk that whole route now.
+    path, ok := model.computePath(unit, 2, 0, false)
+    if !ok || len(path) != 3 {
+        test.Fatalf("expected a multi-turn path through mud, got %v", path)
+    }
+    if !unit.CanFollowPath(path[:2], false) || unit.CanFollowPath(path, false) {
+        test.Error("movement budget should allow exactly the first step into mud")
+    }
+}
+
 func TestCombatSummonsRequireClearTiles(test *testing.T) {
     defender := &Army{Player: makeTestCombatPlayer(true)}
     model := &CombatModel{

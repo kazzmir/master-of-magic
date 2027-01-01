@@ -247,7 +247,7 @@ func doAIMovementPathfinding(model *CombatModel, aiActions AIUnitActionsInterfac
             old := tile.Unit
             tile.Unit = nil
             var ok bool
-            path, ok = model.computePath(aiUnit.X, aiUnit.Y, unit.X, unit.Y, aiUnit.CanTraverseWall(), aiUnit.IsFlying())
+            path, ok = model.computePath(aiUnit, unit.X, unit.Y, false)
             tile.Unit = old
             if ok {
                 paths[unit] = path
@@ -335,7 +335,7 @@ func doAIMovementPathfinding(model *CombatModel, aiActions AIUnitActionsInterfac
         // if inside a city wall, then move towards the gate
         gateX, gateY := model.GetCityGateCoordinates()
         if gateX != -1 && gateY != -1 {
-            path, ok := model.computePath(aiUnit.X, aiUnit.Y, gateX, gateY, aiUnit.CanTraverseWall(), aiUnit.IsFlying())
+            path, ok := model.computePath(aiUnit, gateX, gateY, true)
             if ok && len(path) > 1 && aiUnit.CanFollowPath(path, false) {
                 model.RemoteMove(aiUnit, path[1:])
                 aiActions.MoveUnit(aiUnit, path[1:])

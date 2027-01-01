@@ -4111,7 +4111,8 @@ func (combat *CombatScreen) NormalDraw(screen *ebiten.Image) {
 
                     scale.DrawScaled(screen, movementImage, &options)
 
-                    moves = moves.Subtract(pathCost(image.Pt(lastX, lastY), image.Pt(tileX, tileY)))
+                    moves = combat.Model.movementAfterStep(combat.Model.SelectedUnit, image.Pt(lastX, lastY), image.Pt(tileX, tileY), moves)
+                    lastX, lastY = tileX, tileY
                 }
             }
         }
