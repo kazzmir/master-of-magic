@@ -1487,6 +1487,70 @@ func TestCastWarpNode(test *testing.T) {
     test.Fatal("Warp Node did not request an enemy melded node target")
 }
 
+func TestCastDisenchantArea(test *testing.T) {
+    for _, spell := range []spellbook.Spell{
+        {Name: "Disenchant Area", Magic: data.ArcaneMagic, CastCost: 50},
+        {Name: "Disenchant True", Magic: data.SorceryMagic, CastCost: 50},
+    } {
+        test.Run(spell.Name, func(test *testing.T) {
+            // Zero-cost enchantments make dispelling guaranteed instead of depending on a roll.
+            allSpells := spellbook.SpellsFromArray([]spellbook.Spell{
+                {Name: data.CityEnchantmentProsperity.SpellName(), Magic: data.LifeMagic},
+                {Name: data.CityEnchantmentFamine.SpellName(), Magic: data.DeathMagic},
+                {Name: data.UnitEnchantmentBless.SpellName(), Magic: data.LifeMagic},
+            })
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                allSpells,
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+            enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+            const x, y = 0, 0
+            arcanus := model.CurrentMap()
+            arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(arcanus.Plane)
+            city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
+            city.AddEnchantment(data.CityEnchantmentProsperity, enemy.Wizard.Banner)
+            city.AddEnchantment(data.CityEnchantmentFamine, caster.Wizard.Banner)
+            enemy.AddCity(city)
+            unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, arcanus.Plane, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())
+            unit.AddEnchantment(data.UnitEnchantmentBless)
+            enemy.AddUnit(unit)
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spell, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeDisenchant {
+                    continue
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+                if city.HasEnchantment(data.CityEnchantmentProsperity) {
+                    test.Error("enemy city's Prosperity enchantment was not dispelled")
+                }
+                if unit.HasEnchantment(data.UnitEnchantmentBless) {
+                    test.Error("enemy unit's Bless enchantment was not dispelled")
+                }
+                if !city.HasEnchantment(data.CityEnchantmentFamine) {
+                    test.Error("the caster's Famine enchantment was dispelled")
+                }
+                return
+            }
+            test.Fatalf("%s did not request a disenchant target", spell.Name)
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
@@ -1497,8 +1561,6 @@ func TestCastWarpNode(test *testing.T) {
 "Drain Power"
 "Spell Blast"
 "Enchant Road"
-"Disenchant Area"
-"Disenchant True"
 "Wall of Stone"
 "Summoning Circle"
 "Move Fortress"
