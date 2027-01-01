@@ -545,14 +545,11 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 stack, owner := model.FindStack(tileX, tileY, model.Plane)
                 if stack != nil {
 
-                    // FIXME: I think this check isn't needed because the SelectLocationForSpell should prevent selecting a city tile
                     city, _ := model.FindCity(tileX, tileY, model.Plane)
-                    if city != nil && !city.CanTarget(spell) {
+                    if city != nil && (!city.CanTarget(spell) || city.CheckDispel(spell)) {
                         model.ShowFizzleSpell(spell, player)
                         return
                     }
-
-                    // FIXME: dispel chance if tile contains a city
 
                     animator.DoCastOnMap(tileX, tileY, 14, spell.Sound, func (x int, y int, animationFrame int) {})
 

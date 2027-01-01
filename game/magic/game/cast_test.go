@@ -760,7 +760,11 @@ func TestCastBlackWind(test *testing.T) {
     enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
 
     const x, y = 0, 0
-    model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    overworld := model.GetMap(data.PlaneArcanus)
+    overworld.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    overworld.SetBonus(x, y, data.BonusNightshade)
+    city := enemy.AddCity(citylib.MakeCity("protected town", x, y, data.RaceBarbarian, nil, overworld, model, enemy))
+    city.AddBuilding(buildinglib.BuildingShrine)
     addSpearmen := func(resistance int, abilities ...data.Ability) units.StackUnit {
         spearmen := units.BarbarianSpearmen
         spearmen.Resistance = resistance
@@ -774,6 +778,7 @@ func TestCastBlackWind(test *testing.T) {
     resistant := addSpearmen(11)
 
     var eventGroup EventGroup
+    // A zero-cost test spell is guaranteed to fizzle when Nightshade is active.
     model.doCastSpell(caster, spellbook.Spell{Name: "Black Wind", Magic: data.DeathMagic}, &eventGroup)
 
     for _, event := range eventGroup.Events {
@@ -782,6 +787,14 @@ func TestCastBlackWind(test *testing.T) {
             continue
         }
 
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        for _, unit := range []units.StackUnit{vulnerable, magicImmune, resistant} {
+            if enemy.FindStackByUnit(unit) == nil || unit.GetHealth() != unit.GetMaxHealth() {
+                test.Fatal("Black Wind hit a garrison protected by Nightshade")
+            }
+        }
+
+        city.RemoveBuilding(buildinglib.BuildingShrine)
         target.SelectedFunc(&NoCastAnimator{}, model, x, y)
         if enemy.FindStackByUnit(vulnerable) != nil {
             test.Error("Black Wind did not remove the low-resistance unit with Death Immunity")
