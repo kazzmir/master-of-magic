@@ -3218,6 +3218,41 @@ func TestRemoteRaiseDead(test *testing.T) {
     }
 }
 
+func TestDispelWeb(test *testing.T) {
+    // A zero-cost Web guarantees that a positive-strength dispel succeeds.
+    allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: "Web", Magic: data.NatureMagic}})
+    defendingArmy := &Army{Player: makeTestCombatPlayer(false)}
+    attackingArmy := &Army{Player: makeTestCombatPlayer(false)}
+    unit := defendingArmy.AddUnit(units.MakeOverworldUnitFromUnit(units.Gargoyle, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+    unit.Team = TeamDefender
+    model := &CombatModel{AllSpells: allSpells, AttackingArmy: attackingArmy, DefendingArmy: defendingArmy}
+    unit.Model = model
+
+    for _, scenario := range []struct {
+        name string
+        dispel func()
+    }{
+        {"Dispel Magic", func() { model.CreateDispelMagicProjectileEffect(defendingArmy.Player, 50)(unit) }},
+        {"Disenchant Area", func() { model.DoDisenchantArea(allSpells, defendingArmy.Player, 50) }},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model.ApplyCurse(unit, data.UnitCurseWeb)
+            unit.MovesLeft = fraction.Zero()
+            if !unit.IsWebbed() || unit.IsFlying() {
+                test.Fatal("expected Web to immobilize and ground the unit")
+            }
+
+            scenario.dispel()
+            if unit.HasCurse(data.UnitCurseWeb) || unit.IsWebbed() || !unit.IsFlying() {
+                test.Error("dispelling Web did not clear its curse and immobilization")
+            }
+            if !unit.MovesLeft.IsZero() {
+                test.Error("dispelling Web refunded movement points")
+            }
+        })
+    }
+}
+
 func TestDisenchantArea(test *testing.T) {
     var allSpells spellbook.Spells
 

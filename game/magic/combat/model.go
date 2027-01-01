@@ -1577,6 +1577,9 @@ func (unit *ArmyUnit) RemoveCurse(curse data.UnitEnchantment) {
     unit.Curses = slices.DeleteFunc(unit.Curses, func(check data.UnitEnchantment) bool {
         return check == curse
     })
+    if curse == data.UnitCurseWeb {
+        unit.WebHealth = 0
+    }
 }
 
 func (unit *ArmyUnit) GetEnchantments() []data.UnitEnchantment {
