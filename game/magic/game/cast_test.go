@@ -2119,7 +2119,61 @@ func TestCastSpellOfMastery(test *testing.T) {
     test.Fatal("casting Spell of Mastery did not produce a completion event")
 }
 
+func TestCastSpellOfReturn(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Race: data.RaceDwarf}, false)
+    caster.Banished = true
+
+    const x, y = 0, 0
+    addCity := func(name string, race data.Race, plane data.Plane) *citylib.City {
+        cityMap := model.GetMap(plane)
+        cityMap.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+        city := citylib.MakeCity(name, x, y, race, nil, cityMap, model, caster)
+        city.Plane = plane
+        return caster.AddCity(city)
+    }
+    oldCity := addCity("old summoning city", data.RaceDwarf, data.PlaneMyrror)
+    oldCity.AddBuilding(buildinglib.BuildingSummoningCircle)
+    newCity := addCity("return city", data.RaceBarbarian, data.PlaneArcanus)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Spell of Return", Magic: data.ArcaneMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeFriendlyCity {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        if caster.Banished {
+            test.Error("Spell of Return did not end the caster's banishment")
+        }
+        if !newCity.HasFortress() || !newCity.HasSummoningCircle() {
+            test.Error("Spell of Return did not establish a fortress and Summoning Circle in the selected city")
+        }
+        if oldCity.HasSummoningCircle() {
+            test.Error("Spell of Return did not remove the old Summoning Circle")
+        }
+        if got := caster.Wizard.Race; got != newCity.Race {
+            test.Errorf("wizard race after Spell of Return = %v, want %v", got, newCity.Race)
+        }
+        return
+    }
+    test.Fatal("Spell of Return did not request a friendly city target")
+}
+
 /* TODO: need tests for these spells
 "Spell Ward"
-"Spell of Return"
 */
