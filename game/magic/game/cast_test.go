@@ -2,8 +2,10 @@ package game
 
 import (
 	"testing"
+    "image"
 
     "github.com/kazzmir/master-of-magic/game/magic/artifact"
+    "github.com/kazzmir/master-of-magic/game/magic/camera"
     "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
@@ -1096,8 +1098,10 @@ func TestCastDisjunction(test *testing.T) {
 }
 
 func TestCastEarthLore(test *testing.T) {
+    terrainData := terrain.MakeFakeTerrainData()
+    terrainData.Images[0] = image.NewRGBA(image.Rect(0, 0, 20, 18))
     model := MakeGameModel(
-        terrain.MakeFakeTerrainData(),
+        terrainData,
         setup.NewGameSettings{LandSize: -1},
         nil, // game settings
         data.PlaneMyrror,
@@ -1109,40 +1113,63 @@ func TestCastEarthLore(test *testing.T) {
         nil, // data provider
     )
 
-    // Leave room on every side of the revealed square to check its boundary.
-    const size, x, y = 13, 6, 6
+    const size = 24
     for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
         model.GetMap(plane).Map = terrain.MakeMap(size, size)
     }
     caster := model.AddPlayer(setup.WizardCustom{}, false)
+    game := Game{Model: model, Camera: camera.MakeCameraAt(2, 7)}
+
+    // The center of the visible viewport is below the center of the map draw area
+    // because the top of the screen is covered by the menu.
+    const x, y = 2, 8
+    centerX, centerY := game.overworldViewportCenterTile()
+    if centerX != x || centerY != y {
+        test.Fatalf("viewport center = (%d, %d), want (%d, %d)", centerX, centerY, x, y)
+    }
 
     var eventGroup EventGroup
     model.doCastSpell(caster, spellbook.Spell{Name: "Earth Lore", Magic: data.NatureMagic}, &eventGroup)
 
     for _, event := range eventGroup.Events {
         target, ok := event.(*GameEventSelectLocationForSpell)
-        if !ok || target.LocationType != LocationTypeAny {
+        if !ok || target.LocationType != LocationTypeViewport {
             continue
         }
 
-        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
-        for _, check := range []struct {
-            x, y int
-            plane data.Plane
-            want data.FogType
-        }{
-            {x, y, data.PlaneMyrror, data.FogTypeVisible},
-            {x + 5, y + 5, data.PlaneMyrror, data.FogTypeVisible},
-            {x + 6, y, data.PlaneMyrror, data.FogTypeUnexplored},
-            {x, y, data.PlaneArcanus, data.FogTypeUnexplored},
-        } {
-            if got := caster.GetFog(check.plane).GetFog(check.x, check.y); got != check.want {
-                test.Errorf("fog at (%d, %d) on %v after Earth Lore = %v, want %v", check.x, check.y, check.plane, got, check.want)
+        fog := caster.GetFog(data.PlaneMyrror)
+        fog[x][y] = data.FogTypeVisible
+        target.SelectedFunc(&NoCastAnimator{}, model, centerX, centerY)
+        for tileX := range size {
+            for tileY := range size {
+                want := data.FogTypeUnexplored
+                // X spans [-5, 9), wrapping to the right edge. Y spans [2, 14).
+                if (tileX >= 19 || tileX < 9) && tileY >= 2 && tileY < 14 {
+                    want = data.FogTypeExplored
+                }
+                if tileX == x && tileY == y {
+                    want = data.FogTypeVisible
+                }
+                if got := fog.GetFog(tileX, tileY); got != want {
+                    test.Errorf("Myrror fog at (%d, %d) after Earth Lore = %v, want %v", tileX, tileY, got, want)
+                }
+                if got := caster.GetFog(data.PlaneArcanus).GetFog(tileX, tileY); got != data.FogTypeUnexplored {
+                    test.Errorf("Earth Lore changed fog on Arcanus at (%d, %d)", tileX, tileY)
+                }
             }
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, centerX, 0)
+        caster.UpdateFogVisibility()
+        if got := fog.GetFog(19, 0); got != data.FogTypeExplored {
+            test.Errorf("Earth Lore did not explore the wrapped tile at the northern edge: %v", got)
+        }
+        if got := fog.GetFog(19, size - 1); got != data.FogTypeUnexplored {
+            test.Errorf("Earth Lore wrapped vertically: southern tile fog = %v", got)
         }
         return
     }
-    test.Fatal("Earth Lore did not request a map location")
+    test.Fatal("Earth Lore did not request a viewport target")
 }
 
 func TestCastCallTheVoid(test *testing.T) {

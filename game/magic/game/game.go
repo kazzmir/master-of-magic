@@ -3640,10 +3640,20 @@ func (game *Game) doMoveSelectedUnit(yield coroutine.YieldFunc, player *playerli
     */
 }
 
+var overworldViewport = image.Rect(0, 18, 240, data.ScreenHeight)
+
+func (game *Game) overworldViewportCenterTile() (int, int) {
+    center := overworldViewport.Min.Add(overworldViewport.Max).Div(2)
+    mapUse := game.Model.CurrentMap()
+    camera := &game.Camera
+    x := camera.GetZoomedX() + float64(center.X) / (float64(mapUse.TileWidth()) * camera.GetZoom())
+    y := camera.GetZoomedY() + float64(center.Y) / (float64(mapUse.TileHeight()) * camera.GetZoom())
+    return mapUse.WrapX(int(math.Floor(x))), int(math.Floor(y))
+}
+
 // given a position on the screen in pixels, return true if the position is within the area of the ui designated for the overworld
 func (game *Game) InOverworldArea(x int, y int) bool {
-    scaledX, scaledY := scale.Scale2(240, 18)
-    return x < scaledX && y > scaledY
+    return x < scale.Scale(overworldViewport.Max.X) && y > scale.Scale(overworldViewport.Min.Y)
 }
 
 func (game *Game) doPlayerUpdate(yield coroutine.YieldFunc, player *playerlib.Player) {
@@ -6716,7 +6726,7 @@ func (game *Game) DrawGame(screen *ebiten.Image){
 
         game.WatchUI.Draw(game.WatchUI, screen)
     } else {
-        overworldScreen := screen.SubImage(image.Rect(0, scale.Scale(18), scale.Scale(240), scale.Scale(data.ScreenHeight))).(*ebiten.Image)
+        overworldScreen := screen.SubImage(scale.ScaleRect(overworldViewport)).(*ebiten.Image)
         overworld.DrawOverworld(overworldScreen, ebiten.GeoM{})
 
         mini := screen.SubImage(game.GetMinimapRect()).(*ebiten.Image)

@@ -55,6 +55,7 @@ const (
     LocationTypeRaiseVolcano
     LocationTypeEnemyMeldedNode
     LocationTypeDisenchant
+    LocationTypeViewport
 )
 
 type CastAnimator interface {
@@ -732,14 +733,15 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventVault{CreatedArtifact: player.CreateArtifact, Player: player})
             player.CreateArtifact = nil
         case "Earth Lore":
-            selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                doCastEarthLore(animator, tileX, tileY, player, spell.Sound)
+            selected := func (animator CastAnimator, model *GameModel, centerX int, centerY int){
+                plane := model.Plane
+                animator.DoCastOnMap(centerX, centerY, 45, spell.Sound, func (x int, y int, animationFrame int) {})
 
-                player.LiftFogSquare(tileX, tileY, 5, model.Plane)
-                model.discoverWizards()
+                // Reveal geography without granting sight of enemy units or making diplomatic contact.
+                player.ExploreFogRect(image.Rect(centerX - 7, centerY - 6, centerX + 7, centerY + 6), plane)
             }
 
-            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: selected})
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeViewport, SelectedFunc: selected})
         case "Call the Void":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
                 chosenCity, owner := model.FindCity(tileX, tileY, model.Plane)
@@ -2071,6 +2073,8 @@ func (game *Game) selectLocationForSpell(yield coroutine.YieldFunc, spell spellb
         case LocationTypeAny, LocationTypeLand, LocationTypeEmptyWater, LocationTypeChangeTerrain,
              LocationTypeTransmute, LocationTypeRaiseVolcano, LocationTypeDisenchant:
             selectMessage = fmt.Sprintf("Select a space as the target for an %v spell.", spell.Name)
+        case LocationTypeViewport:
+            selectMessage = "Center the map on the area to reveal, then click the map."
         case LocationTypeFriendlyCity:
             selectMessage = fmt.Sprintf("Select a friendly city to cast %v on.", spell.Name)
         case LocationTypeEnemyMeldedNode:
@@ -2222,6 +2226,9 @@ func (game *Game) selectLocationForSpell(yield coroutine.YieldFunc, spell spellb
             if inputmanager.LeftClick() {
                 switch locationType {
                     case LocationTypeAny: return tileX, tileY, false
+                    case LocationTypeViewport:
+                        centerX, centerY := game.overworldViewportCenterTile()
+                        return centerX, centerY, false
                     case LocationTypeLand:
                         if tileY >= 0 && tileY < overworld.Map.Height() {
                             tileX = overworld.Map.WrapX(tileX)
@@ -2497,11 +2504,6 @@ func (game *Game) doCastOnMap(yield coroutine.YieldFunc, tileX int, tileY int, a
 func doCastEnchantRoad(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     update := func (x int, y int, frame int) {}
     animator.DoCastOnMap(tileX, tileY, 46, 86, update)
-}
-
-func doCastEarthLore(animator CastAnimator, tileX int, tileY int, player *playerlib.Player, soundIndex int) {
-    update := func (x int, y int, frame int) {}
-    animator.DoCastOnMap(tileX, tileY, 45, soundIndex, update)
 }
 
 func doCastChangeTerrain(animator CastAnimator, tileX int, tileY int, apply func()) {

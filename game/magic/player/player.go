@@ -1532,21 +1532,23 @@ func (player *Player) LiftFogSquare(x int, y int, squares int, plane data.Plane)
 
 // Doesn't provide direct visibility, whilst making the tiles explored.
 func (player *Player) ExploreFogSquare(x int, y int, squares int, plane data.Plane){
+    player.ExploreFogRect(image.Rect(x - squares, y - squares, x + squares + 1, y + squares + 1), plane)
+}
+
+// ExploreFogRect marks unexplored tiles without granting sight. X wraps, while Y is clipped.
+func (player *Player) ExploreFogRect(bounds image.Rectangle, plane data.Plane) {
     fog := player.GetFog(plane)
+    width := len(fog)
+    if width == 0 {
+        return
+    }
 
-    for dx := -squares; dx <= squares; dx++ {
-        for dy := -squares; dy <= squares; dy++ {
-            mx := player.WrapX(x + dx)
-            my := y + dy
-
-            if mx < 0 || mx >= len(fog) || my < 0 || my >= len(fog[0]) {
-                continue
-            }
-
-            if fog[mx][my] == data.FogTypeUnexplored {
-                fog[mx][my] = data.FogTypeExplored
-
-                player.IncrementExplored(mx, my, plane)
+    for x := bounds.Min.X; x < bounds.Max.X; x++ {
+        mx := ((x % width) + width) % width
+        for y := max(0, bounds.Min.Y); y < min(len(fog[mx]), bounds.Max.Y); y++ {
+            if fog[mx][y] == data.FogTypeUnexplored {
+                fog[mx][y] = data.FogTypeExplored
+                player.IncrementExplored(mx, y, plane)
             }
         }
     }
