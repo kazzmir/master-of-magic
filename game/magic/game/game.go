@@ -3925,7 +3925,9 @@ func (game *Game) Update(yield coroutine.YieldFunc) GameState {
             if len(game.Model.Players) > 0 && game.Model.CurrentPlayer >= 0 {
                 player := game.Model.Players[game.Model.CurrentPlayer]
 
-                if player.IsHuman() {
+                if player.Defeated {
+                    game.DoNextTurn()
+                } else if player.IsHuman() {
                     if game.HudUI.GetHighestLayerValue() == 0 {
                         game.doPlayerUpdate(yield, player)
 

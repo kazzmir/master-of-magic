@@ -1490,6 +1490,9 @@ func (model *GameModel) DoNextTurn() {
 
     if len(model.Players) > 0 {
         player := model.Players[model.CurrentPlayer]
+        if player.Defeated {
+            return
+        }
 
         aiPlayer := model.Players[model.CurrentPlayer]
 
@@ -3433,15 +3436,13 @@ func (model *GameModel) DefeatCity(combatHandler CombatHandler, attacker *player
     attacker.DidConquerCity(city, raze)
     defender.DidLoseCity(city)
 
-    // player is defeated if they have no cities left
-    defeated := len(defender.Cities) == 0
-
-    if defeated {
+    // A wizard can return only if a town and some mana remain when the fortress falls.
+    if len(defender.Cities) == 0 || (containedFortress && defender.Mana <= 0) {
         defender.Defeated = true
+        defender.Banished = false
+        defender.InterruptCastingSpell()
         attacker.DidDefeat(defender)
-    }
-
-    if containedFortress {
+    } else if containedFortress {
         defender.Banished = true
 
         attacker.DidBanish(defender)
@@ -3450,9 +3451,7 @@ func (model *GameModel) DefeatCity(combatHandler CombatHandler, attacker *player
             model.Events <- &GameEventShowBanish{Attacker: attacker, Defender: defender}
         }
 
-        if !defeated {
-            defender.CastSpellOfReturn()
-        }
+        defender.CastSpellOfReturn()
     }
 
     return raze, gold

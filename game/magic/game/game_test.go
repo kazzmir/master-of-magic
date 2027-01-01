@@ -12,6 +12,7 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
     "github.com/kazzmir/master-of-magic/game/magic/setup"
+    "github.com/kazzmir/master-of-magic/game/magic/terrain"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/lib/fraction"
     "github.com/kazzmir/master-of-magic/lib/set"
@@ -136,6 +137,87 @@ func TestChangeCityOwner(test *testing.T){
 
     if city.HasEnchantment(data.CityEnchantmentGaiasBlessing) {
         test.Errorf("gaias blessing still on city")
+    }
+}
+
+type keepConqueredCityHandler struct {
+    CombatHandler
+}
+
+func (keepConqueredCityHandler) ConfirmRazeTown(*citylib.City) bool {
+    return false
+}
+
+func TestFortressCaptureSpellOfReturn(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        mana int
+        fortress, hasAnotherTown bool
+        wantDefeated, wantBanished bool
+    }{
+        {"zero mana with a town left", 0, true, true, true, false},
+        {"one mana with a town left", 1, true, true, false, true},
+        {"no towns left", 1000, true, false, true, false},
+        {"zero mana without losing the fortress", 0, false, true, false, false},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            returnSpell := spellbook.Spell{Name: "Spell of Return", Magic: data.ArcaneMagic, CastCost: 1000}
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil,
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, nil, nil,
+            )
+            attacker := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed, Race: data.RaceBarbarian}, true)
+            defender := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue, Race: data.RaceBarbarian}, false)
+            defender.KnownSpells.AddSpell(returnSpell)
+            defender.Mana = scenario.mana
+            oldSpell := spellbook.Spell{Name: "Magic Spirit", Magic: data.ArcaneMagic}
+            defender.CastingSpell = oldSpell
+            defender.CastingSpellProgress = 5
+
+            city := defender.AddCity(citylib.MakeCity("Captured town", 0, 0, defender.Wizard.Race, nil, &NoCatchment{}, &NoServices{}, defender))
+            if scenario.fortress {
+                city.AddBuilding(buildinglib.BuildingFortress)
+            }
+            if scenario.hasAnotherTown {
+                backup := citylib.MakeCity("Surviving town", 0, 0, defender.Wizard.Race, nil, &NoCatchment{}, &NoServices{}, defender)
+                backup.Plane = data.PlaneMyrror
+                defender.AddCity(backup)
+            }
+
+            model.DefeatCity(keepConqueredCityHandler{}, attacker, nil, defender, city)
+            if defender.Defeated != scenario.wantDefeated || defender.Banished != scenario.wantBanished {
+                test.Errorf("defeated = %t, banished = %t; want %t, %t", defender.Defeated, defender.Banished, scenario.wantDefeated, scenario.wantBanished)
+            }
+            switch {
+                case scenario.wantDefeated:
+                    if defender.CastingSpell.Valid() || defender.CastingSpellProgress != 0 {
+                        test.Error("defeated wizard still has a spell in progress")
+                    }
+                case scenario.wantBanished:
+                    if defender.CastingSpell != returnSpell || defender.CastingSpellProgress != 0 {
+                        test.Error("banished wizard did not start casting Spell of Return")
+                    }
+                default:
+                    if defender.CastingSpell != oldSpell || defender.CastingSpellProgress != 5 {
+                        test.Error("losing a non-fortress town interrupted casting")
+                    }
+            }
+            showedBanishment := false
+            for len(model.Events) > 0 {
+                if _, ok := (<-model.Events).(*GameEventShowBanish); ok {
+                    showedBanishment = true
+                }
+            }
+            if showedBanishment != scenario.wantBanished {
+                test.Errorf("banishment event = %t, want %t", showedBanishment, scenario.wantBanished)
+            }
+        })
     }
 }
 
