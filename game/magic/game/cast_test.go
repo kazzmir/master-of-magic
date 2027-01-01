@@ -1000,12 +1000,68 @@ func TestCastEarthquake(test *testing.T) {
     test.Fatal("Earthquake did not request an enemy city target")
 }
 
+func TestCastIceStorm(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+        model.GetMap(plane).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+    }
+    spearmen := units.BarbarianSpearmen
+    spearmen.Defense = 0
+    addWoundedUnit := func(plane data.Plane) units.StackUnit {
+        unit := units.MakeOverworldUnitFromUnit(spearmen, x, y, plane, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())
+        unit.AdjustHealth(1 - unit.GetHealth())
+        return enemy.AddUnit(unit)
+    }
+    first := addWoundedUnit(data.PlaneArcanus)
+    second := addWoundedUnit(data.PlaneArcanus)
+    untargeted := addWoundedUnit(data.PlaneMyrror)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Ice Storm", Magic: data.NatureMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyUnit {
+            continue
+        }
+
+        // A single hit kills each wounded unit, but all six attack rolls can miss.
+        const attempts = 32
+        animator := &NoCastAnimator{}
+        for range attempts {
+            target.SelectedFunc(animator, model, x, y)
+            if enemy.FindStackByUnit(first) == nil && enemy.FindStackByUnit(second) == nil {
+                if enemy.FindStackByUnit(untargeted) == nil || untargeted.GetHealth() != 1 {
+                    test.Error("Ice Storm damaged an untargeted unit on Myrror")
+                }
+                return
+            }
+        }
+        test.Fatalf("Ice Storm did not remove both wounded units in the targeted stack after %d attempts", attempts)
+    }
+    test.Fatal("Ice Storm did not request an enemy unit target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Ice Storm"
 "Fire Storm"
 "Disjunction", "Disjunction True"
 "Create Artifact", "Enchant Item"
