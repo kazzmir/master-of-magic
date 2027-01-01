@@ -57,6 +57,42 @@ func TestDamageNormal(test *testing.T) {
     }
 }
 
+func TestBlackWindPerFigure(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        rolls []int
+        wantHealth int
+    }{
+        {"wounded figure survives", []int{5, 6, 1, 10}, 5},
+        {"wounded figure dies", []int{6, 5, 1, 10}, 6},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            spearmen := units.BarbarianSpearmen
+            spearmen.Resistance = 6
+            spearmen.Count = 6
+            spearmen.HitPoints = 3
+            unit := units.MakeOverworldUnitFromUnit(spearmen, 1, 1, data.PlaneArcanus, data.BannerRed, &NoExperienceInfo{}, &units.NoEnchantments{})
+            unit.AdjustHealth(11 - unit.GetHealth()) // three full figures and one wounded figure
+
+            rolls := 0
+            applyBlackWind(unit, func() int {
+                if rolls >= len(scenario.rolls) {
+                    test.Fatal("Black Wind rolled more than once per surviving figure")
+                }
+                rolls++
+                return scenario.rolls[rolls-1]
+            })
+
+            if rolls != len(scenario.rolls) {
+                test.Errorf("Black Wind rolled %d times, want %d", rolls, len(scenario.rolls))
+            }
+            if health := unit.GetHealth(); health != scenario.wantHealth {
+                test.Errorf("health after Black Wind = %d, want %d", health, scenario.wantHealth)
+            }
+        })
+    }
+}
+
 func TestDamageHero(test *testing.T) {
     testUnit := units.HeroRakir
     // prevent defense rolls so the damage is deterministic

@@ -1417,6 +1417,26 @@ func MakeTerrainData(images []image.Image, tiles []TerrainTile) *TerrainData {
     return out
 }
 
+func MakeFakeTerrainData() *TerrainData {
+    fakeImage := image.NewRGBA(image.Rectangle{Max: image.Point{1, 1}})
+    var images []image.Image
+    var tiles []TerrainTile
+
+    // once for arcanus, once for myrror
+    for range 2 {
+        for _, tile := range allTiles {
+            images = append(images, fakeImage)
+            tiles = append(tiles, TerrainTile{
+                TileIndex: tile.index,
+                Images: []image.Image{fakeImage},
+                Tile: tile,
+            })
+        }
+    }
+
+    return MakeTerrainData(images, tiles)
+}
+
 func (data *TerrainData) optimize() {
     data.OnlyTiles = make(map[TerrainType][]TerrainTile)
 

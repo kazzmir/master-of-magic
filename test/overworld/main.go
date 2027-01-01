@@ -92,6 +92,10 @@ func (ai *DummyAI) HandleHireHero(self *playerlib.Player, hero *hero.Hero, cost 
 func (ai *DummyAI) HandleHireMercenaries(self *playerlib.Player, mercenaries []*units.OverworldUnit, cost int) {
 }
 
+func (ai *DummyAI) SelectLocationForOverworldSpell(self *playerlib.Player, spell spellbook.Spell) (int, int, bool) {
+    return -1, -1, false
+}
+
 type NodeInfo struct {
     X int
     Y int
@@ -2286,7 +2290,7 @@ func createScenario23(cache *lbx.LbxCache) *gamelib.Game {
 
     player.LiftFog(stack.X(), stack.Y(), 20, data.PlaneArcanus)
 
-    enemyWizard, _ := game.ChooseWizard()
+    enemyWizard, _ := game.Model.ChooseWizard()
 
     enemy := game.AddPlayer(enemyWizard, false)
 
@@ -2296,7 +2300,7 @@ func createScenario23(cache *lbx.LbxCache) *gamelib.Game {
     enemy.WarWithPlayer(player)
     player.WarWithPlayer(enemy)
 
-    enemyWizard2, _ := game.ChooseWizard()
+    enemyWizard2, _ := game.Model.ChooseWizard()
     enemy2 := game.AddPlayer(enemyWizard2, false)
     enemy.AwarePlayer(enemy2)
     enemy2.AwarePlayer(enemy)
@@ -2312,7 +2316,7 @@ func createScenario23(cache *lbx.LbxCache) *gamelib.Game {
     enemy2.AllianceWithPlayer(player)
     player.AllianceWithPlayer(enemy2)
 
-    enemyWizard3, _ := game.ChooseWizard()
+    enemyWizard3, _ := game.Model.ChooseWizard()
     enemy3 := game.AddPlayer(enemyWizard3, false)
 
     enemy3.AwarePlayer(player)
@@ -2321,7 +2325,7 @@ func createScenario23(cache *lbx.LbxCache) *gamelib.Game {
     enemy.WarWithPlayer(enemy3)
     enemy3.WarWithPlayer(enemy)
 
-    enemyWizard4, _ := game.ChooseWizard()
+    enemyWizard4, _ := game.Model.ChooseWizard()
     enemy4 := game.AddPlayer(enemyWizard4, false)
 
     enemy4.AwarePlayer(player)
@@ -3258,14 +3262,16 @@ func createScenario34(cache *lbx.LbxCache) *gamelib.Game {
 
     node = nodes[terrain.SorceryNode][0]
     game.Model.CurrentMap().RemoveEncounter(node.X, node.Y)
-    node.Node.MeldingWizard = player2
+    node.Node.MeldingWizard = player1
     node.Node.Warped = true
+    node.Node.WarpedOwner = player2
     player1.LiftFog(node.X, node.Y, 3, data.PlaneArcanus)
 
     node = nodes[terrain.ChaosNode][0]
     game.Model.CurrentMap().RemoveEncounter(node.X, node.Y)
     node.Node.MeldingWizard = player2
     node.Node.Warped = true
+    node.Node.WarpedOwner = player1
     player1.LiftFog(node.X, node.Y, 3, data.PlaneArcanus)
 
     return game

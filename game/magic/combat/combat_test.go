@@ -13,6 +13,8 @@ import (
 
     playerlib "github.com/kazzmir/master-of-magic/game/magic/player"
     herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
+    citylib "github.com/kazzmir/master-of-magic/game/magic/city"
+    buildinglib "github.com/kazzmir/master-of-magic/game/magic/building"
     "github.com/kazzmir/master-of-magic/game/magic/artifact"
     "github.com/kazzmir/master-of-magic/game/magic/setup"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
@@ -710,6 +712,234 @@ type OverrideToHitMelee struct {
 
 func (unit *OverrideToHitMelee) GetToHitMelee() int {
     return 1000
+}
+
+func TestBlur(test *testing.T) {
+    model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+    makeUnit := func(team Team) *ArmyUnit {
+        unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+        return &ArmyUnit{Unit: unit, Team: team, Model: model}
+    }
+    attacker := makeUnit(TeamAttacker)
+    defender := makeUnit(TeamDefender)
+    toHit := attacker.GetToHitMelee(defender)
+    model.DefendingArmy.AddEnchantment(data.CombatEnchantmentBlur)
+
+    if got := attacker.GetToHitMelee(defender); got != toHit {
+        test.Errorf("Blur changed To Hit from %d to %d", toHit, got)
+    }
+
+    const rawDamage = 3
+    got := model.applyBlur(attacker, defender, rawDamage, func(strength, chance int) int {
+        if strength != rawDamage || chance != 90 {
+            test.Errorf("Blur rolled %d dice at %d%%, want %d dice at 90%%", strength, chance, rawDamage)
+        }
+        return 2
+    })
+    if got != 2 {
+        test.Errorf("Blur left %d damage, want 2", got)
+    }
+
+    noRoll := func(strength, chance int) int {
+        test.Error("Blur rolled against an attack it should not affect")
+        return 0
+    }
+    if got := model.applyBlur(defender, attacker, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur reduced damage dealt by its own side")
+    }
+    if got := model.applyBlur(makeUnit(TeamDefender), defender, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur reduced damage from a friendly attacker")
+    }
+    defender.Curses = append(defender.Curses, data.UnitCurseBlackSleep)
+    if got := model.applyBlur(attacker, defender, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur protected a sleeping defender")
+    }
+}
+
+func TestWarpReality(test *testing.T) {
+    model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+    makeUnit := func(base units.Unit, team Team) *ArmyUnit {
+        unit := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+        return &ArmyUnit{Unit: unit, Team: team, Model: model}
+    }
+    target := makeUnit(units.BarbarianSpearmen, TeamDefender)
+    slingers := makeUnit(units.Slingers, TeamAttacker)
+    if got := slingers.getRangedToHit(target, 9); got != 10 {
+        test.Errorf("long-distance To Hit without Warp Reality = %d, want 10", got)
+    }
+    model.DefendingArmy.AddEnchantment(data.CombatEnchantmentWarpReality)
+
+    channeled := makeUnit(units.BarbarianSpearmen, TeamAttacker)
+    channeled.Unit.AddEnchantment(data.UnitEnchantmentChaosChannelsDemonSkin)
+    immune := units.BarbarianSpearmen
+    immune.Abilities = []data.Ability{data.MakeAbility(data.AbilityMagicImmunity)}
+
+    for _, check := range []struct {
+        name string
+        unit *ArmyUnit
+        penalty int
+    }{
+        {"caster's normal unit", makeUnit(units.BarbarianSpearmen, TeamDefender), 20},
+        {"opposing normal unit", slingers, 20},
+        {"hero", makeUnit(units.HeroRakir, TeamAttacker), 20},
+        {"non-Chaos fantastic unit", makeUnit(units.Sprites, TeamAttacker), 20},
+        {"magic-immune unit", makeUnit(immune, TeamAttacker), 20},
+        {"Chaos fantastic unit", makeUnit(units.FireGiant, TeamAttacker), 0},
+        {"Chaos-channeled unit", channeled, 0},
+    } {
+        test.Run(check.name, func(test *testing.T) {
+            want := max(0, check.unit.Unit.GetToHitMelee() - check.penalty)
+            if got := check.unit.GetToHitMelee(target); got != want {
+                test.Errorf("To Hit = %d, want %d", got, want)
+            }
+            if got := check.unit.GetCounterAttackToHit(target); got != want {
+                test.Errorf("counterattack To Hit = %d, want %d", got, want)
+            }
+            if got := check.unit.getRangedToHit(target, 1); got != want {
+                test.Errorf("ranged To Hit = %d, want %d", got, want)
+            }
+        })
+    }
+
+    if got := slingers.getRangedToHit(target, 9); got != 0 {
+        test.Errorf("long-distance To Hit with Warp Reality = %d, want 0", got)
+    }
+}
+
+func TestPrayerEnchantments(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        enchantments []data.CombatEnchantment
+        resistance, strengthAndDefense int
+    }{
+        {"Prayer", []data.CombatEnchantment{data.CombatEnchantmentPrayer}, 1, 0},
+        {"High Prayer", []data.CombatEnchantment{data.CombatEnchantmentHighPrayer}, 3, 2},
+        {"both", []data.CombatEnchantment{data.CombatEnchantmentPrayer, data.CombatEnchantmentHighPrayer}, 3, 2},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            makeUnit := func(team Team) *ArmyUnit {
+                unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+                return &ArmyUnit{Unit: unit, Team: team, Model: model}
+            }
+            attacker := makeUnit(TeamAttacker)
+            defender := makeUnit(TeamDefender)
+            baseResistance := defender.GetResistance()
+            baseDefense := defender.GetDefense()
+            baseStrength := defender.GetMeleeAttackPower()
+            baseBlock := defender.ToDefend(DamageModifiers{})
+            friendToHit := defender.GetToHitMelee(attacker)
+            enemyToHit := attacker.GetToHitMelee(defender)
+            enemyResistance := attacker.GetResistance()
+
+            for _, enchantment := range scenario.enchantments {
+                model.DefendingArmy.AddEnchantment(enchantment)
+            }
+
+            for _, check := range []struct {
+                stat string
+                got, want int
+            }{
+                {"friendly Resistance", defender.GetResistance(), baseResistance + scenario.resistance},
+                {"friendly Defense", defender.GetDefense(), baseDefense + scenario.strengthAndDefense},
+                {"friendly melee strength", defender.GetMeleeAttackPower(), baseStrength + scenario.strengthAndDefense},
+                {"friendly To Block", defender.ToDefend(DamageModifiers{}), baseBlock + 10},
+                {"friendly melee To Hit", defender.GetToHitMelee(attacker), friendToHit + 10},
+                {"friendly ranged To Hit", defender.getRangedToHit(attacker, 1), friendToHit + 10},
+                {"enemy Resistance", attacker.GetResistance(), enemyResistance},
+                {"enemy melee To Hit", attacker.GetToHitMelee(defender), enemyToHit - 10},
+                {"enemy counterattack To Hit", attacker.GetCounterAttackToHit(defender), enemyToHit - 10},
+                {"enemy ranged To Hit", attacker.getRangedToHit(defender, 1), enemyToHit},
+                {"enemy non-melee special attack To Hit", attacker.getAttackToHit(defender, false), enemyToHit},
+            } {
+                if check.got != check.want {
+                    test.Errorf("%s = %d, want %d", check.stat, check.got, check.want)
+                }
+            }
+        })
+    }
+}
+
+func TestBattlefieldEnchantmentsModifyRangedStrength(test *testing.T) {
+    lifeArcher := units.Angel
+    lifeArcher.RangedAttackPower = 3
+    lifeArcher.RangedAttackDamageType = units.DamageRangedPhysical
+    weakSlinger := units.Slingers
+    weakSlinger.RangedAttackPower = 1
+
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        team Team
+        enchantments []data.CombatEnchantment // cast by the attacking army
+        delta int
+    }{
+        {"Black Prayer weakens enemy missile attacks", lifeArcher, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, -1},
+        {"Black Prayer leaves allied attacks alone", units.Slingers, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 0},
+        {"Black Prayer can reduce strength to zero", weakSlinger, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, -1},
+        {"Darkness strengthens Death magical ranged attacks", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness}, 1},
+        {"Darkness weakens Life ranged attacks", lifeArcher, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentDarkness}, -1},
+        {"True Light strengthens Life ranged attacks", lifeArcher, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 1},
+        {"True Light weakens Death magical ranged attacks", units.ShadowDemons, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, -1},
+        {"Darkness and True Light cancel", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 0},
+        {"Black Prayer stacks with True Light", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer, data.CombatEnchantmentTrueLight}, -2},
+        {"Darkness and True Light leave Nature units alone", units.Sprites, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 0},
+        {"True Light does not grant ranged attacks", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            overworld := units.MakeOverworldUnitFromUnit(scenario.base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            unit := &ArmyUnit{Unit: overworld, Team: scenario.team, Model: model}
+            baseStrength := unit.GetRangedAttackPower()
+            for _, enchantment := range scenario.enchantments {
+                model.AttackingArmy.AddEnchantment(enchantment)
+            }
+            if got, want := unit.GetRangedAttackPower(), baseStrength + scenario.delta; got != want {
+                test.Errorf("ranged attack strength = %d, want %d", got, want)
+            }
+        })
+    }
+}
+
+func TestBattlefieldEnchantmentsModifyShortRangeStrength(test *testing.T) {
+    abilities := []data.AbilityType{data.AbilityThrown, data.AbilityFireBreath, data.AbilityLightningBreath}
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        team Team
+        enchantments []data.CombatEnchantment // cast by the attacking army
+        strength, want float32
+    }{
+        {"Black Prayer weakens enemies", units.BarbarianSpearmen, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 3, 2},
+        {"Black Prayer leaves allies alone", units.BarbarianSpearmen, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 3, 3},
+        {"True Light strengthens Life units", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 4},
+        {"True Light weakens Death units", units.ShadowDemons, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 2},
+        {"True Light leaves Nature units alone", units.Sprites, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 3, 3},
+        {"Darkness and True Light cancel", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 3, 3},
+        {"penalties stack and clamp at zero", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer, data.CombatEnchantmentTrueLight}, 1, 0},
+        {"True Light does not grant new attacks", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 0, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            base := scenario.base
+            base.Abilities = nil
+            if scenario.strength > 0 {
+                for _, ability := range abilities {
+                    base.Abilities = append(base.Abilities, data.MakeAbilityValue(ability, scenario.strength))
+                }
+            }
+            overworld := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            unit := &ArmyUnit{Unit: overworld, Team: scenario.team, Model: model}
+            for _, enchantment := range scenario.enchantments {
+                model.AttackingArmy.AddEnchantment(enchantment)
+            }
+            for _, ability := range abilities {
+                if got := unit.GetAbilityValue(ability); got != scenario.want {
+                    test.Errorf("%v strength = %v, want %v", ability, got, scenario.want)
+                }
+            }
+        })
+    }
 }
 
 func TestRangedAttack(test *testing.T){
@@ -2632,6 +2862,88 @@ func TestConfusedMovementDeathInWallOfFire(test *testing.T) {
     }
 }
 
+func TestLifeDrainCastingSkillPower(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        startingPower int
+        resistance int
+        skillGain int
+    }{
+        {"progress only", 421, 0, 0},
+        {"skill increases immediately", 420, 0, 1},
+        {"resisted", 420, 100, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            peer1, peer2 := net.Pipe()
+            defer peer1.Close()
+            defer peer2.Close()
+            deadline := time.Now().Add(5 * time.Second)
+            peer1.SetDeadline(deadline)
+            peer2.SetDeadline(deadline)
+
+            const initialBudget, initialMana = 5, 30
+            makeModel := func(remote *Remote) (*CombatModel, *playerlib.Player, *ArmyUnit) {
+                caster := makeTestCombatPlayer(false)
+                caster.CastingSkillPower = scenario.startingPower
+                caster.Mana = initialMana
+                attacker := &Army{Id: 1, Player: caster, ManaPool: initialBudget}
+                defender := &Army{Id: 2, Player: makeTestCombatPlayer(false)}
+                template := units.LizardSpearmen
+                template.HitPoints = 50
+                template.Resistance = scenario.resistance
+                target := defender.AddUnit(units.MakeOverworldUnitFromUnit(template, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+                model := &CombatModel{AttackingArmy: attacker, DefendingArmy: defender, Remote: remote}
+                target.Id = 1
+                target.Team = TeamDefender
+                target.Model = model
+                return model, caster, target
+            }
+
+            source, caster, target := makeModel(MakeRemote(false, true, netlib.NewPacketNetConn(peer1, 4096)))
+            mirror, mirrorCaster, mirrorTarget := makeModel(MakeRemote(true, false, netlib.NewPacketNetConn(peer2, 4096)))
+            initialHealth := target.GetHealth()
+            done := make(chan struct{})
+            go func() {
+                defer close(done)
+                source.CreateLifeDrainProjectileEffect(0, caster, nil, &FakeDamageIndicator{})(target)
+            }()
+
+            for {
+                event, err := mirror.Remote.ReceiveEvent()
+                if err != nil {
+                    test.Fatal(err)
+                }
+                if event.GetType() == RemoteProjectileFinishedType {
+                    break
+                }
+                mirror.HandleRemoteEvent(optional.Empty[SpellSystem](), optional.Empty[AddDamageIndicators](), event)
+            }
+            <-done
+
+            damage := initialHealth - target.GetHealth()
+            if scenario.resistance == 0 && damage <= 0 || scenario.resistance > 0 && damage != 0 {
+                test.Errorf("unexpected damage %d against resistance %d", damage, scenario.resistance)
+            }
+            if mirrorTarget.GetHealth() != target.GetHealth() {
+                test.Errorf("target health differs across peers: %d vs %d", target.GetHealth(), mirrorTarget.GetHealth())
+            }
+            for index, player := range []*playerlib.Player{caster, mirrorCaster} {
+                if want := scenario.startingPower + 3 * damage; player.CastingSkillPower != want {
+                    test.Errorf("peer %d casting skill power = %d, want %d", index, player.CastingSkillPower, want)
+                }
+                if player.Mana != initialMana {
+                    test.Errorf("peer %d mana reserve = %d, want %d", index, player.Mana, initialMana)
+                }
+            }
+            for index, model := range []*CombatModel{source, mirror} {
+                if want := initialBudget + scenario.skillGain; model.AttackingArmy.ManaPool != want {
+                    test.Errorf("peer %d combat skill budget = %d, want %d", index, model.AttackingArmy.ManaPool, want)
+                }
+            }
+        })
+    }
+}
+
 func TestRemoteTurnEnchantments(test *testing.T) {
     scenarios := []struct {
         name string
@@ -2663,15 +2975,30 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                     // Remote.IsServer is inverted by CombatModel.IsServer().
                     attackerRemote := MakeRemote(authorityTeam != TeamAttacker, false, netlib.NewPacketNetConn(peer1, 4096))
                     defenderRemote := MakeRemote(authorityTeam != TeamDefender, true, netlib.NewPacketNetConn(peer2, 4096))
+                    manaLeak := scenario.enchantment == data.CombatEnchantmentManaLeak
                     makeModel := func(remote *Remote) *CombatModel {
                         makeArmy := func() *Army {
                             army := &Army{Player: makeTestCombatPlayer(false)}
-                            for _, resistance := range []int{-1, 100} {
-                                template := units.Warlocks
-                                template.Resistance = resistance
+                            addUnit := func(template units.Unit) {
                                 template.Count = 2
                                 template.HitPoints = 5
                                 army.AddUnit(units.MakeOverworldUnitFromUnit(template, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+                            }
+                            for _, resistance := range []int{-1, 100} {
+                                template := units.Warlocks
+                                template.Resistance = resistance
+                                if manaLeak {
+                                    template.Abilities = append(slices.Clone(template.Abilities), data.MakeAbilityValue(data.AbilityCaster, 12))
+                                }
+                                addUnit(template)
+                            }
+                            if manaLeak {
+                                magical := units.Warlocks
+                                magical.RangedAttacks = 1
+                                addUnit(magical)
+                                physical := units.Slingers
+                                physical.RangedAttacks = 2
+                                addUnit(physical)
                             }
                             return army
                         }
@@ -2736,7 +3063,7 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                         affected.units[1].CastingSkill = 3
                         caster.ManaPool = 37
                         caster.Player.(*playerlib.Player).Mana = 37
-                        for _, unit := range caster.units {
+                        for _, unit := range caster.units[:2] {
                             unit.CastingSkill = 9
                         }
                         // Keep lethal Wrack from triggering unrelated selected-unit advancement.
@@ -2786,6 +3113,9 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                                 }
                             case data.CombatEnchantmentManaLeak:
                                 expected[RemoteUnitCastSkillType] = 2
+                                if round == 1 {
+                                    expected[RemoteSetRangedAttacksType] = 1
+                                }
                         }
                         if len(counts) != len(expected) {
                             test.Errorf("Round %d: event counts = %v, want %v", round, counts, expected)
@@ -2834,12 +3164,13 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                                 if !unit.MovesLeft.Equals(expectedMoves) {
                                     test.Errorf("Round %d, unit %d: moves = %v, want %v", round, id, unit.MovesLeft, expectedMoves)
                                 }
-                                expectedSkill := float32(12)
-                                if index == 1 {
-                                    expectedSkill = 3
-                                }
-                                if scenario.enchantment == data.CombatEnchantmentManaLeak {
+                                expectedSkill := []float32{12, 3, 0, 0}[index]
+                                if manaLeak {
                                     expectedSkill = max(0, expectedSkill - float32(5 * round))
+                                    expectedAmmo := []int{units.Warlocks.RangedAttacks, units.Warlocks.RangedAttacks, 0, 2}[index]
+                                    if unit.GetRangedAttacks() != expectedAmmo {
+                                        test.Errorf("Round %d, unit %d: ammunition = %d, want %d", round, id, unit.GetRangedAttacks(), expectedAmmo)
+                                    }
                                 }
                                 if unit.CastingSkill != expectedSkill {
                                     test.Errorf("Round %d, unit %d: casting skill = %v, want %v", round, id, unit.CastingSkill, expectedSkill)
@@ -2849,10 +3180,14 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                             if caster.ManaPool != 37 || caster.Player.GetMana() != 37 {
                                 test.Error("Enchantment drained its own army's mana")
                             }
-                            for _, unit := range caster.units {
-                                if unit.GetHealth() != initialHealth || unit.CastingSkill != 9 || !unit.MovesLeft.Equals(unit.GetMovementSpeed()) {
+                            for index, unit := range caster.units {
+                                expectedSkill := []float32{9, 9, 0, 0}[index]
+                                if unit.GetHealth() != initialHealth || unit.CastingSkill != expectedSkill || !unit.MovesLeft.Equals(unit.GetMovementSpeed()) {
                                     test.Error("Enchantment affected its own army's units")
                                 }
+                            }
+                            if manaLeak && caster.units[2].GetRangedAttacks() != 1 {
+                                test.Error("Mana Leak drained its own army's magical ammunition")
                             }
                             if model.CurrentTurn != 1 + round {
                                 test.Errorf("Current turn = %d, want %d", model.CurrentTurn, 1 + round)
@@ -2985,6 +3320,314 @@ func TestRemoteRaiseDead(test *testing.T) {
                 if len(army.units) != 2 {
                     test.Errorf("%s model: active army has %d units, want 2", peer.name, len(army.units))
                 }
+            }
+        })
+    }
+}
+
+func TestEarthToMudMovement(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        ability data.AbilityType
+        startsInMud, entersMud bool
+        wantMoves int
+    }{
+        {"walking into mud", units.BarbarianSpearmen, data.AbilityNone, false, true, 0},
+        {"walking from mud to mud", units.BarbarianSpearmen, data.AbilityNone, true, true, 0},
+        {"walking out of mud", units.BarbarianSpearmen, data.AbilityNone, true, false, 3},
+        {"non-corporeal", units.BarbarianSpearmen, data.AbilityNonCorporeal, false, true, 0},
+        {"flying", units.Gargoyle, data.AbilityNone, false, true, 3},
+        {"swimming", units.LizardSpearmen, data.AbilityNone, false, true, 3},
+        {"merging", units.BarbarianSpearmen, data.AbilityMerging, false, true, 3},
+        {"teleporting", units.BarbarianSpearmen, data.AbilityTeleporting, false, true, 3},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            base := scenario.base
+            if scenario.ability != data.AbilityNone {
+                base.Abilities = []data.Ability{data.MakeAbility(scenario.ability)}
+            }
+            overworld := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            model := &CombatModel{Tiles: [][]Tile{{{Mud: scenario.startsInMud}, {Mud: scenario.entersMud}}}}
+            unit := &ArmyUnit{Unit: overworld, Model: model, MovesLeft: fraction.FromInt(4)}
+            model.setTileUnit(0, 0, unit)
+
+            if died := model.MoveUnit(unit, 1, 0); died || model.GetUnit(1, 0) != unit {
+                test.Fatal("unit did not enter the destination tile")
+            }
+            if want := fraction.FromInt(scenario.wantMoves); !unit.MovesLeft.Equals(want) {
+                test.Errorf("movement left = %v, want %v", unit.MovesLeft, want)
+            }
+        })
+    }
+}
+
+func TestEarthToMudPathfinding(test *testing.T) {
+    model := &CombatModel{
+        Tiles: [][]Tile{make([]Tile, 7)},
+        DefendingArmy: &Army{},
+        AttackingArmy: &Army{},
+    }
+    overworld := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+    unit := &ArmyUnit{Unit: overworld, Team: TeamAttacker, Model: model, MovesLeft: fraction.FromInt(4), Paths: make(map[image.Point]pathfinding.Path)}
+    model.AttackingArmy.AddArmyUnit(unit)
+    model.setTileUnit(0, 0, unit)
+
+    if _, ok := model.FindPath(unit, 2, 0, false); !ok {
+        test.Fatal("expected to be able to cross two dry tiles")
+    }
+    model.CreateEarthToMud(3, 0)
+    if len(unit.Paths) != 0 {
+        test.Error("Earth to Mud left cached paths intact")
+    }
+    if _, ok := model.FindPath(unit, 1, 0, false); !ok {
+        test.Error("a walker should be able to enter mud as its last step")
+    }
+    if _, ok := model.FindPath(unit, 2, 0, false); ok {
+        test.Error("a walker should not be able to continue after the first mud tile")
+    }
+
+    // AI can plan through mud over multiple turns, but cannot walk that whole route now.
+    path, ok := model.computePath(unit, 2, 0, false)
+    if !ok || len(path) != 3 {
+        test.Fatalf("expected a multi-turn path through mud, got %v", path)
+    }
+    if !unit.CanFollowPath(path[:2], false) || unit.CanFollowPath(path, false) {
+        test.Error("movement budget should allow exactly the first step into mud")
+    }
+}
+
+func TestCombatSummonsRequireClearTiles(test *testing.T) {
+    defender := &Army{Player: makeTestCombatPlayer(true)}
+    model := &CombatModel{
+        DefendingArmy: defender,
+        AttackingArmy: &Army{Player: makeTestCombatPlayer(false)},
+        Zone: ZoneType{City: &citylib.City{}},
+        Events: make(chan CombatEvent, 1),
+        Tiles: make([][]Tile, 20),
+    }
+    for y := range model.Tiles {
+        model.Tiles[y] = make([]Tile, 20)
+    }
+
+    const y = 10
+    model.Tiles[y][1].Unit = &ArmyUnit{}
+    model.Tiles[y][2].Wall = set.NewSet(WallKindEast)
+    model.Tiles[y][3].Wall = set.NewSet(WallKindEast, WallKindSouth)
+    model.Tiles[y][4].Wall = set.NewSet(WallKindEast)
+    model.Tiles[y][4].WallDestroyed = true
+    model.Tiles[y][5].Fire = set.NewSet(FireSideEast)
+    model.Tiles[y][6].Darkness = set.NewSet(DarknessSideEast)
+    model.Tiles[y][7].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
+    model.Tiles[y][8].ExtraObject = TileTop{Lbx: "cmbtcity.lbx", Index: 2}
+    model.MagicVortexes = []*MagicVortex{{X: 9, Y: y}}
+
+    spell := spellbook.Spell{Name: "Fire Elemental", Magic: data.ChaosMagic}
+    model.InvokeSpell(nil, defender, nil, spell, func(bool) {
+        test.Error("summoning consumed a cast before a tile was selected")
+    })
+    var target *CombatEventSelectTile
+    select {
+        case event := <-model.Events:
+            target, _ = event.(*CombatEventSelectTile)
+        default:
+    }
+    if target == nil {
+        test.Fatal("summoning did not request a tile")
+    }
+
+    for _, check := range []struct {
+        name string
+        x, y int
+        allowed bool
+    }{
+        {"clear", 0, y, true},
+        {"occupied", 1, y, false},
+        {"wall", 2, y, false},
+        {"tower", 3, y, false},
+        {"destroyed wall", 4, y, true},
+        {"Wall of Fire", 5, y, false},
+        {"Wall of Darkness", 6, y, false},
+        {"terrain graphic", 7, y, true},
+        {"building graphic", 8, y, true},
+        {"Magic Vortex", 9, y, false},
+        {"town center", TownCenterX, TownCenterY, false},
+        {"opposing side", 0, 17, false},
+        {"outside map", -1, y, false},
+    } {
+        if allowed := target.CanTarget(check.x, check.y); allowed != check.allowed {
+            test.Errorf("summoning target %s: allowed = %t, want %t", check.name, allowed, check.allowed)
+        }
+    }
+
+    // Automatic placements must fail if the only tiles available contain obstructions.
+    for y := range model.Tiles {
+        for x := range model.Tiles[y] {
+            model.Tiles[y][x].Unit = &ArmyUnit{}
+        }
+    }
+    if _, _, err := model.FindEmptyTile(MapSideMiddle); err == nil {
+        test.Error("automatic placement found a tile on a fully obstructed battlefield")
+    }
+    model.Tiles[0][0].Unit = nil
+    model.Tiles[0][0].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
+    if x, y, err := model.FindEmptyTile(MapSideMiddle); err != nil || x != 0 || y != 0 {
+        test.Errorf("automatic placement = (%d, %d), %v; want the only clear tile (0, 0)", x, y, err)
+    }
+}
+
+func TestRecallHeroAtSummoningCircle(test *testing.T) {
+    caster := makeTestCombatPlayer(true)
+    caster.Wizard.Banner = data.BannerBlue
+    enemy := makeTestCombatPlayer(false)
+    enemy.Wizard.Banner = data.BannerRed
+    ownCircle := &citylib.City{ReignProvider: caster, Buildings: set.NewSet(buildinglib.BuildingSummoningCircle)}
+    enemyCircle := &citylib.City{ReignProvider: enemy, Buildings: set.NewSet(buildinglib.BuildingSummoningCircle)}
+    otherTown := &citylib.City{ReignProvider: caster, Buildings: set.NewSet[buildinglib.Building]()}
+
+    for _, scenario := range []struct {
+        name string
+        city *citylib.City
+        allowed bool
+    }{
+        {"caster's Summoning Circle", ownCircle, false},
+        {"enemy's Summoning Circle", enemyCircle, true},
+        {"other friendly town", otherTown, true},
+        {"open battlefield", nil, true},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            casterArmy := &Army{Player: caster}
+            enemyArmy := &Army{Player: enemy}
+            model := &CombatModel{
+                Zone: ZoneType{City: scenario.city},
+                Events: make(chan CombatEvent, 1),
+                DefendingArmy: casterArmy,
+                AttackingArmy: enemyArmy,
+            }
+            if scenario.city == enemyCircle {
+                model.DefendingArmy, model.AttackingArmy = enemyArmy, casterArmy
+            }
+            spell := spellbook.Spell{Name: "Recall Hero", Magic: data.ArcaneMagic, CastCost: 20}
+            model.InvokeSpell(nil, casterArmy, nil, spell, func(bool) {
+                test.Error("Recall Hero consumed a cast before a target was selected")
+            })
+
+            select {
+                case event := <-model.Events:
+                    if scenario.allowed {
+                        if _, ok := event.(*CombatEventSelectUnit); !ok {
+                            test.Errorf("Recall Hero sent %T instead of requesting a target", event)
+                        }
+                    } else if _, ok := event.(*CombatEventMessage); !ok {
+                        test.Errorf("Recall Hero sent %T instead of rejecting the cast", event)
+                    }
+                default:
+                    test.Error("Recall Hero did not send a combat event")
+            }
+        })
+    }
+}
+
+func TestWarpLightningBoltOrder(test *testing.T) {
+    overworld := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+    unit := &ArmyUnit{Unit: overworld}
+
+    var strengths []int
+    applyWarpLightningDamage(unit, func(strength, chance int) int {
+        strengths = append(strengths, strength)
+        if chance != 30 {
+            test.Errorf("bolt To Hit = %d, want 30", chance)
+        }
+        return 0
+    })
+    want := []int{10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+    if !slices.Equal(strengths, want) {
+        test.Errorf("bolt strengths = %v, want %v", strengths, want)
+    }
+}
+
+func TestDispelInvisibilityUsesSpellCost(test *testing.T) {
+    for _, name := range []string{"Invisiblity", "Invisibility"} {
+        test.Run(name, func(test *testing.T) {
+            // A deliberately high cost makes a strength-1 dispel's chance round down to zero.
+            // If the name lookup fails, the zero target cost would make it guaranteed instead.
+            allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: name, Magic: data.SorceryMagic, CastCost: 350}})
+            owner := makeTestCombatPlayer(false)
+            army := &Army{Player: owner}
+            unit := army.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+            unit.AddEnchantment(data.UnitEnchantmentInvisibility)
+
+            model := &CombatModel{DefendingArmy: army, AttackingArmy: &Army{}}
+            model.DoDisenchantUnit(allSpells, unit, owner, 1)
+            if !unit.HasEnchantment(data.UnitEnchantmentInvisibility) {
+                test.Errorf("a strength-1 dispel removed %s despite its high casting cost", name)
+            }
+        })
+    }
+}
+
+func TestDispelPreservesChaosChannels(test *testing.T) {
+    // Zero-cost spells would always be removed if submitted to a dispel roll.
+    allSpells := spellbook.SpellsFromArray([]spellbook.Spell{
+        {Name: "Chaos Channels", Magic: data.ChaosMagic},
+        {Name: "Bless", Magic: data.LifeMagic},
+    })
+    defender := &Army{Player: makeTestCombatPlayer(false)}
+    attacker := &Army{Player: makeTestCombatPlayer(false)}
+    model := &CombatModel{DefendingArmy: defender, AttackingArmy: attacker}
+    for _, mutation := range []data.UnitEnchantment{
+        data.UnitEnchantmentChaosChannelsDemonSkin,
+        data.UnitEnchantmentChaosChannelsDemonWings,
+        data.UnitEnchantmentChaosChannelsFireBreath,
+    } {
+        unit := defender.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+        unit.Unit.AddEnchantment(mutation)
+        unit.AddEnchantment(data.UnitEnchantmentBless)
+        model.DoDisenchantUnit(allSpells, unit, defender.Player, 50)
+        if !unit.HasEnchantment(mutation) || unit.HasEnchantment(data.UnitEnchantmentBless) {
+            test.Errorf("targeted combat dispel should remove Bless and preserve %v", mutation)
+        }
+
+        unit.Unit.RemoveEnchantment(mutation)
+        unit.AddEnchantment(mutation)
+        unit.AddEnchantment(data.UnitEnchantmentBless)
+        model.DoDisenchantArea(allSpells, attacker.Player, 50)
+        if !unit.HasEnchantment(mutation) || unit.HasEnchantment(data.UnitEnchantmentBless) {
+            test.Errorf("combat area dispel should remove Bless and preserve %v", mutation)
+        }
+    }
+}
+
+func TestDispelWeb(test *testing.T) {
+    // A zero-cost Web guarantees that a positive-strength dispel succeeds.
+    allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: "Web", Magic: data.NatureMagic}})
+    defendingArmy := &Army{Player: makeTestCombatPlayer(false)}
+    attackingArmy := &Army{Player: makeTestCombatPlayer(false)}
+    unit := defendingArmy.AddUnit(units.MakeOverworldUnitFromUnit(units.Gargoyle, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+    unit.Team = TeamDefender
+    model := &CombatModel{AllSpells: allSpells, AttackingArmy: attackingArmy, DefendingArmy: defendingArmy}
+    unit.Model = model
+
+    for _, scenario := range []struct {
+        name string
+        dispel func()
+    }{
+        {"Dispel Magic", func() { model.CreateDispelMagicProjectileEffect(defendingArmy.Player, 50)(unit) }},
+        {"Disenchant Area", func() { model.DoDisenchantArea(allSpells, defendingArmy.Player, 50) }},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model.ApplyCurse(unit, data.UnitCurseWeb)
+            unit.MovesLeft = fraction.Zero()
+            if !unit.IsWebbed() || unit.IsFlying() {
+                test.Fatal("expected Web to immobilize and ground the unit")
+            }
+
+            scenario.dispel()
+            if unit.HasCurse(data.UnitCurseWeb) || unit.IsWebbed() || !unit.IsFlying() {
+                test.Error("dispelling Web did not clear its curse and immobilization")
+            }
+            if !unit.MovesLeft.IsZero() {
+                test.Error("dispelling Web refunded movement points")
             }
         })
     }

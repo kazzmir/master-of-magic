@@ -115,6 +115,7 @@ type ArmyPlayer interface {
     GetMana() int
     UseMana(int)
     ComputeCastingSkill() int
+    AddCastingSkillPower(int)
     IsHuman() bool
     IsAI() bool
 }
@@ -980,22 +981,12 @@ func (unit *ArmyUnit) GetAbilityValue(ability data.AbilityType) float32 {
                 }
             }
 
-            if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlackPrayer, oppositeTeam(unit.Team)) {
-                modifier -= 1
-            }
-
             // count metal fires, but only if flame blade is not active
             if unit.Unit.GetRace() != data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentMetalFires, unit.Team) && !unit.HasEnchantment(data.UnitEnchantmentFlameBlade) {
                 modifier += 1
             }
 
-            if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
-                switch unit.GetRealm() {
-                    case data.DeathMagic: modifier += 1
-                    case data.LifeMagic: modifier -= 1
-                }
-            }
-
+            modifier += float32(unit.battlefieldAttackStrengthModifier())
             modifier += float32(unit.Model.GetLeadershipBonus(unit)) / 2
 
             final := value + modifier
@@ -1026,13 +1017,7 @@ func (unit *ArmyUnit) GetAbilityValue(ability data.AbilityType) float32 {
                 }
             }
 
-            if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
-                switch unit.GetRealm() {
-                    case data.DeathMagic: modifier += 1
-                    case data.LifeMagic: modifier -= 1
-                }
-            }
-
+            modifier += float32(unit.battlefieldAttackStrengthModifier())
             modifier += float32(unit.Model.GetLeadershipBonus(unit)) / 2
 
             final := value + modifier
@@ -1086,13 +1071,24 @@ func (unit *ArmyUnit) GetCounterAttackToHit(defender *ArmyUnit) int {
     return max(10, base - reduction)
 }
 
-// FIXME: needs a type passed in (melee, ranged, etc)
+func (model *CombatModel) hasPrayer(team Team) bool {
+    return model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, team) ||
+        model.IsEnchantmentActive(data.CombatEnchantmentPrayer, team)
+}
+
 func (unit *ArmyUnit) GetToHitMelee(defender *ArmyUnit) int {
+    return unit.getAttackToHit(defender, true)
+}
+
+func (unit *ArmyUnit) getAttackToHit(defender *ArmyUnit, melee bool) int {
     modifier := 0
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.hasPrayer(unit.Team) {
         modifier += 10
+    }
+    // Only enemy melee attacks (including counters) take Prayer's accuracy penalty.
+    if melee && unit.Team != defender.Team && unit.Model.hasPrayer(defender.Team) {
+        modifier -= 10
     }
 
     if unit.HasCurse(data.UnitCurseVertigo) {
@@ -1107,20 +1103,16 @@ func (unit *ArmyUnit) GetToHitMelee(defender *ArmyUnit) int {
         modifier -= 10
     }
 
-    // FIXME: blur doesn't affect to hit, instead it directly reduces damage points
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlur, oppositeTeam(unit.Team)) {
-        modifier -= 10
-    }
+    return max(0, unit.Unit.GetToHitMelee() + modifier - unit.warpRealityPenalty())
+}
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentWarpReality, TeamEither) {
-        // all non chaos fantastic units get -10 to hit
-        isChaos := unit.Unit.GetRace() == data.RaceFantastic && unit.GetRealm() == data.ChaosMagic
-        if !isChaos {
-            modifier -= 10
-        }
+func (unit *ArmyUnit) warpRealityPenalty() int {
+    // Chaos fantastic units, including Chaos-channeled units, are exempt.
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentWarpReality, TeamEither) &&
+        (unit.GetRace() != data.RaceFantastic || unit.GetRealm() != data.ChaosMagic) {
+        return 20
     }
-
-    return max(0, unit.Unit.GetToHitMelee() + modifier)
+    return 0
 }
 
 type UnitResistance interface {
@@ -1207,9 +1199,10 @@ func (unit *ArmyUnit) GetResistance() int {
         modifier -= 2
     }
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) {
         modifier += 3
+    } else if unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+        modifier++
     }
 
     if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
@@ -1356,6 +1349,7 @@ func (unit *ArmyUnit) GetRangedAttackPower() int {
         }
     }
 
+    modifier += unit.battlefieldAttackStrengthModifier()
     modifier += unit.Model.GetLeadershipBonus(unit) / 2
 
     final := unit.Unit.GetRangedAttackPower() + modifier
@@ -1365,6 +1359,31 @@ func (unit *ArmyUnit) GetRangedAttackPower() int {
     }
 
     return max(0, final)
+}
+
+// Common attack strength modifiers from Black Prayer, Darkness, and True Light.
+func (unit *ArmyUnit) battlefieldAttackStrengthModifier() int {
+    modifier := 0
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlackPrayer, oppositeTeam(unit.Team)) {
+        modifier--
+    }
+
+    if unit.GetRace() == data.RaceFantastic {
+        darknessBonus := 0
+        switch unit.GetRealm() {
+            case data.DeathMagic: darknessBonus = 1
+            case data.LifeMagic: darknessBonus = -1
+        }
+
+        if unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
+            modifier += darknessBonus
+        }
+        if unit.Model.IsEnchantmentActive(data.CombatEnchantmentTrueLight, TeamEither) {
+            modifier -= darknessBonus
+        }
+    }
+
+    return modifier
 }
 
 func (unit *ArmyUnit) GetHolyBonusModifier() int {
@@ -1511,6 +1530,19 @@ func (unit *ArmyUnit) CanTraverseWall() bool {
     return unit.IsFlying() || unit.HasAbility(data.AbilityMerging) || unit.HasAbility(data.AbilityTeleporting)
 }
 
+func (unit *ArmyUnit) ignoresMud() bool {
+    return unit.IsFlying() || unit.CanTeleport() || unit.IsSwimmer() || unit.Unit.IsSailing()
+}
+
+func (model *CombatModel) movementAfterStep(unit *ArmyUnit, from, to image.Point, remaining fraction.Fraction) fraction.Fraction {
+    if model != nil && from != to {
+        if tile := model.GetTile(to.X, to.Y); tile != nil && tile.Mud && !unit.ignoresMud() {
+            return fraction.Zero()
+        }
+    }
+    return fraction.Zero().Max(remaining.Subtract(pathCost(from, to)))
+}
+
 func (unit *ArmyUnit) CanFollowPath(path pathfinding.Path, infiniteMovement bool) bool {
     movesLeft := unit.MovesLeft
 
@@ -1528,7 +1560,7 @@ func (unit *ArmyUnit) CanFollowPath(path pathfinding.Path, infiniteMovement bool
     for i := 1; i < len(path); i++ {
         if !infiniteMovement {
             if movesLeft.GreaterThan(fraction.FromInt(0)) {
-                movesLeft = movesLeft.Subtract(pathCost(path[i-1], path[i]))
+                movesLeft = unit.Model.movementAfterStep(unit, path[i-1], path[i], movesLeft)
             } else {
                 return false
             }
@@ -1559,6 +1591,9 @@ func (unit *ArmyUnit) RemoveCurse(curse data.UnitEnchantment) {
     unit.Curses = slices.DeleteFunc(unit.Curses, func(check data.UnitEnchantment) bool {
         return check == curse
     })
+    if curse == data.UnitCurseWeb {
+        unit.WebHealth = 0
+    }
 }
 
 func (unit *ArmyUnit) GetEnchantments() []data.UnitEnchantment {
@@ -1584,6 +1619,10 @@ func (unit *ArmyUnit) AddEnchantment(enchantment data.UnitEnchantment) {
 
 func (unit *ArmyUnit) CanCast() bool {
     if unit.Casted {
+        return false
+    }
+
+    if unit.MovesLeft.IsZero() {
         return false
     }
 
@@ -1966,14 +2005,12 @@ func (unit *ArmyUnit) SetRangedAttacks(attacks int) {
     unit.RangedAttacks = attacks
 }
 
-// given the distance to the target in tiles, return the amount of range damage done
-func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) int {
-
-    toHit := unit.GetToHitMelee(defender)
+func (unit *ArmyUnit) getRangedToHit(defender *ArmyUnit, tileDistance int) int {
+    toHit := unit.getAttackToHit(defender, false)
 
     // FIXME: if the unit has Holy Weapon and this is a magic ranged attack then the +10% to-hit should not apply
 
-    // magical attacks don't suffer a to-hit penalty
+    // Magical ranged attacks don't suffer distance penalties.
     if unit.Unit.GetRangedAttackDamageType() != units.DamageRangedMagical {
 
         if unit.HasAbility(data.AbilityLongRange) {
@@ -1986,13 +2023,20 @@ func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) i
             } else if tileDistance >= 6 && tileDistance <= 8 {
                 toHit -= 20
             } else if tileDistance > 8 {
-                toHit = 10
+                // The long-distance minimum must not undo Warp Reality's penalty.
+                toHit = max(toHit - 30, 10 - unit.warpRealityPenalty())
             }
         }
-
     }
 
-    return defender.ReduceInvulnerability(ComputeRoll(unit.GetRangedAttackPower(), toHit))
+    return max(0, toHit)
+}
+
+// given the distance to the target in tiles, return the amount of range damage done
+func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) int {
+    damage := ComputeRoll(unit.GetRangedAttackPower(), unit.getRangedToHit(defender, tileDistance))
+    damage = unit.Model.applyBlur(unit, defender, damage, ComputeRoll)
+    return defender.ReduceInvulnerability(damage)
 }
 
 func (unit *ArmyUnit) ComputeMeleeDamage(defender *ArmyUnit, fearFigure int, counterAttack bool) ([]int, bool) {
@@ -2013,7 +2057,8 @@ func (unit *ArmyUnit) ComputeMeleeDamage(defender *ArmyUnit, fearFigure int, cou
             // counter attack to-hit might be penalized
             toHit = unit.GetCounterAttackToHit(defender)
         }
-        rolls = append(rolls, ComputeRoll(unit.GetMeleeAttackPower(), toHit))
+        damage := ComputeRoll(unit.GetMeleeAttackPower(), toHit)
+        rolls = append(rolls, unit.Model.applyBlur(unit, defender, damage, ComputeRoll))
     }
 
     return rolls, hit
@@ -2045,8 +2090,7 @@ func (unit *ArmyUnit) CauseFear() int {
 func (unit *ArmyUnit) ToDefend(modifiers DamageModifiers) int {
     modifier := 0
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.hasPrayer(unit.Team) {
         modifier += 10
     }
 
@@ -2498,6 +2542,17 @@ func ComputeRoll(strength int, chance int) int {
     return out
 }
 
+// Blur discards each point of raw enemy attack damage with a separate 10% roll,
+// before the defender's damage reductions and defense rolls. Spells and special
+// damage (such as Immolation or Doom Gaze) do not use this attack-only step.
+func (model *CombatModel) applyBlur(attacker, defender *ArmyUnit, damage int, roll func(strength, chance int) int) int {
+    if damage > 0 && attacker.Team != defender.Team && !defender.IsAsleep() &&
+        model.IsEnchantmentActive(data.CombatEnchantmentBlur, defender.Team) {
+        return roll(damage, 90)
+    }
+    return damage
+}
+
 // distance -> cost multiplier:
 // 0 -> 0.5
 // <=5 -> 1
@@ -2666,6 +2721,11 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
                     // spend a turn to remove the web
                     if unit.IsWebbed() {
                         unit.ProcessWeb()
+                        unit.LastTurn = model.CurrentTurn
+                        continue
+                    }
+
+                    if unit.MovesLeft.IsZero() {
                         continue
                     }
 
@@ -2686,6 +2746,11 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
                 if unit.LastTurn < model.CurrentTurn {
                     if unit.IsWebbed() {
                         unit.ProcessWeb()
+                        unit.LastTurn = model.CurrentTurn
+                        continue
+                    }
+
+                    if unit.MovesLeft.IsZero() {
                         continue
                     }
 
@@ -2697,6 +2762,18 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
     }
 
     return nil
+}
+
+func (model *CombatModel) applyManaLeakToUnit(unit *ArmyUnit) {
+    // Use the unit's original mana capacity, not the amount it has left. A
+    // drained caster does not become an ammunition-based attacker.
+    if unit.Unit.GetCastingSkill() > 0 {
+        unit.CastingSkill = max(0, unit.CastingSkill - 5)
+        model.RemoteUnitCastSkill(unit, -5)
+    } else if unit.GetRangedAttackDamageType() == units.DamageRangedMagical && unit.RangedAttacks > 0 {
+        unit.SetRangedAttacks(unit.RangedAttacks - 1)
+        model.RemoteSetRangedAttacks(unit, unit.RangedAttacks)
+    }
 }
 
 func (model *CombatModel) NextTurn() {
@@ -2727,8 +2804,7 @@ func (model *CombatModel) NextTurn() {
         if model.IsServer() {
 
             if defenderLeakMana {
-                unit.CastingSkill = max(0, unit.CastingSkill - 5)
-                model.RemoteUnitCastSkill(unit, -5)
+                model.applyManaLeakToUnit(unit)
             }
 
             if defenderTerror {
@@ -2781,8 +2857,7 @@ func (model *CombatModel) NextTurn() {
         if model.IsServer() {
 
             if attackerLeakMana {
-                unit.CastingSkill = max(0, unit.CastingSkill - 5)
-                model.RemoteUnitCastSkill(unit, -5)
+                model.applyManaLeakToUnit(unit)
             }
 
             if attackerTerror {
@@ -2859,7 +2934,14 @@ func (model *CombatModel) doCallLightning(army *Army) {
     }
 }
 
-func (model *CombatModel) computePath(x1 int, y1 int, x2 int, y2 int, canTraverseWall bool, isFlying bool) (pathfinding.Path, bool) {
+func (model *CombatModel) computePath(unit *ArmyUnit, targetX, targetY int, singleTurn bool) (pathfinding.Path, bool) {
+    canTraverseWall, isFlying := unit.CanTraverseWall(), unit.IsFlying()
+    mudSlows := !unit.ignoresMud()
+    mudCost := 0.0
+    if mudSlows && !singleTurn {
+        // For multi-turn AI routes, estimate entering mud as using a whole turn.
+        mudCost = unit.GetMovementSpeed().ToFloat()
+    }
 
     vortexTiles := make(map[image.Point]bool)
     for _, vortex := range model.MagicVortexes {
@@ -2871,38 +2953,20 @@ func (model *CombatModel) computePath(x1 int, y1 int, x2 int, y2 int, canTravers
         return model.GetUnit(x, y) == nil && !isVortex
     }
 
-    // FIXME: take into account mud, hills, other types of terrain obstacles
-    tileCost := func (x1 int, y1 int, x2 int, y2 int) float64 {
-
-        if x2 < 0 || y2 < 0 || y2 >= len(model.Tiles) || x2 >= len(model.Tiles[y2]) {
+    tileCost := func (x1, y1, x2, y2 int) float64 {
+        tile := model.GetTile(x2, y2)
+        if tile == nil || !tileEmpty(x2, y2) {
             return pathfinding.Infinity
         }
 
-        if !tileEmpty(x2, y2) {
-            return pathfinding.Infinity
+        cost := pathCost(image.Pt(x1, y1), image.Pt(x2, y2)).ToFloat()
+        if tile.Mud && mudSlows {
+            if singleTurn && (x2 != targetX || y2 != targetY) {
+                return pathfinding.Infinity
+            }
+            cost = max(cost, mudCost)
         }
-
-        xDiff := int(math.Abs(float64(x1 - x2)))
-        yDiff := int(math.Abs(float64(y1 - y2)))
-
-        if xDiff == 0 && yDiff == 1 {
-            return 1
-        }
-
-        if xDiff == 1 && yDiff == 0 {
-            return 1
-        }
-
-        if xDiff == 1 && yDiff == 1 {
-            return 1.5
-        }
-
-        if xDiff == 0 && yDiff == 0 {
-            return 0
-        }
-
-        // shouldn't ever really get here
-        return float64(xDiff + yDiff)
+        return cost
     }
 
     neighbors := func(cx int, cy int) []image.Point {
@@ -2949,13 +3013,17 @@ func (model *CombatModel) computePath(x1 int, y1 int, x2 int, y2 int, canTravers
         return out
     }
 
-    return pathfinding.FindPath(image.Pt(x1, y1), image.Pt(x2, y2), 50, tileCost, neighbors, pathfinding.PointEqual)
+    return pathfinding.FindPath(image.Pt(unit.X, unit.Y), image.Pt(targetX, targetY), 50, tileCost, neighbors, pathfinding.PointEqual)
 }
 
 /* return a valid path that the given unit can take to reach tile position x, y
  * this caches the path such that the next call to FindPath() will return the same path without computing it
  */
 func (model *CombatModel) FindPath(unit *ArmyUnit, x int, y int, infiniteMovement bool) (pathfinding.Path, bool) {
+    if infiniteMovement {
+        return model.computePath(unit, x, y, false)
+    }
+
     end := image.Pt(x, y)
     path, ok := unit.Paths[end]
     if ok {
@@ -2967,7 +3035,7 @@ func (model *CombatModel) FindPath(unit *ArmyUnit, x int, y int, infiniteMovemen
         return path, len(path) > 0
     }
 
-    path, ok = model.computePath(unit.X, unit.Y, x, y, unit.CanTraverseWall(), unit.IsFlying())
+    path, ok = model.computePath(unit, x, y, true)
     if !ok {
         unit.Paths[end] = nil
         // log.Printf("No such path from %v,%v -> %v,%v", unit.X, unit.Y, x, y)
@@ -3064,30 +3132,8 @@ func (model *CombatModel) DoDisenchantArea(allSpells spellbook.Spells, caster Ar
 
 // only removes enchantments (not curses)
 func (model *CombatModel) DoDisenchantUnit(allSpells spellbook.Spells, unit *ArmyUnit, owner ArmyPlayer, disenchantStrength int) {
-    var removedEnchantments []data.UnitEnchantment
-
     choices := append(unit.Unit.GetEnchantments(), unit.Enchantments...)
-
-    // if the unit has spell lock then only that spell can be dispelled. once it is dispelled then the
-    // other choices become valid targets
-    if unit.HasEnchantment(data.UnitEnchantmentSpellLock) {
-        choices = []data.UnitEnchantment{data.UnitEnchantmentSpellLock}
-    }
-
-    for _, enchantment := range choices {
-        spell := allSpells.FindByName(enchantment.SpellName())
-        cost := spell.Cost(false)
-        // spell lock has a unique cost for the purposes of dispelling
-        if enchantment == data.UnitEnchantmentSpellLock {
-            cost = 150
-        }
-        dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, owner.GetWizard())
-        if spellbook.RollDispelChance(dispellChance) {
-            removedEnchantments = append(removedEnchantments, enchantment)
-        }
-    }
-
-    for _, enchantment := range removedEnchantments {
+    for _, enchantment := range spellbook.DispelUnitEnchantments(allSpells, choices, disenchantStrength, owner.GetWizard(), false, spellbook.RollDispelChance) {
         unit.RemoveEnchantment(enchantment)
         model.RemoteRemoveEnchantment(unit, enchantment)
     }
@@ -3277,12 +3323,18 @@ func (model *CombatModel) NextUnitId() uint64 {
 /* makes a 5x5 square of tiles have mud on them
  */
 func (model *CombatModel) CreateEarthToMud(centerX int, centerY int){
-    // log.Printf("Create earth to mud at %v, %v", centerX, centerY)
-
     for x := centerX - 2; x <= centerX + 2; x++ {
         for y := centerY - 2; y <= centerY + 2; y++ {
-            if x >= 0 && x < len(model.Tiles[0]) && y >= 0 && y < len(model.Tiles) {
-                model.Tiles[y][x].Mud = true
+            if tile := model.GetTile(x, y); tile != nil {
+                tile.Mud = true
+            }
+        }
+    }
+
+    for _, army := range []*Army{model.AttackingArmy, model.DefendingArmy} {
+        if army != nil {
+            for _, unit := range army.units {
+                clear(unit.Paths)
             }
         }
     }
@@ -3314,10 +3366,30 @@ func (model *CombatModel) IsOnSide(x int, y int, side MapSide) bool {
     return true
 }
 
-func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
+// Summons need a clear tile, even when the unit could move through the obstruction.
+func (model *CombatModel) canPlaceSummonedUnit(x int, y int) bool {
+    if !model.IsLegalLocation(x, y) {
+        return false
+    }
 
-    middleX := len(model.Tiles[0]) / 2
-    middleY := len(model.Tiles) / 2
+    tile := &model.Tiles[y][x]
+    if tile.Unit != nil || model.ContainsWall(x, y) || model.ContainsMagicVortex(x, y) {
+        return false
+    }
+    if (tile.Fire != nil && !tile.Fire.IsEmpty()) || (tile.Darkness != nil && !tile.Darkness.IsEmpty()) {
+        return false
+    }
+
+    return true
+}
+
+func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
+    if model.MaxWidth() == 0 {
+        return -1, -1, fmt.Errorf("unable to find a free tile")
+    }
+
+    middleX := model.MaxWidth() / 2
+    middleY := model.MaxHeight() / 2
 
     switch side {
         case MapSideMiddle: // already set
@@ -3330,12 +3402,11 @@ func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
     }
 
     distance := 3
-    tries := 0
-    for tries < 100 {
+    for range 100 {
         x := middleX + rand.N(distance) - distance/2
         y := middleY + rand.N(distance) - distance/2
 
-        if x >= 0 && x < len(model.Tiles[0]) && y >= 0 && y < len(model.Tiles) && model.GetUnit(x, y) == nil {
+        if model.canPlaceSummonedUnit(x, y) {
             return x, y, nil
         }
 
@@ -3345,6 +3416,14 @@ func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
         }
     }
 
+    // A crowded battlefield can still have a legal tile that the random search missed.
+    for y := range model.Tiles {
+        for x := range model.Tiles[y] {
+            if model.canPlaceSummonedUnit(x, y) {
+                return x, y, nil
+            }
+        }
+    }
     return -1, -1, fmt.Errorf("unable to find a free tile")
 }
 
@@ -3561,7 +3640,8 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             lost := 0
             // one breath attack per figure
             for range attacker.Figures() {
-                attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage := ComputeRoll(strength, attacker.getAttackToHit(defender, false))
+                attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreDamage, moreLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageFire, attacker.GetDamageSource(), DamageModifiers{Magic: data.ChaosMagic})
                 fireDamage += moreDamage
                 lost += moreLost
@@ -3582,7 +3662,8 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             lightningDamage := 0
             lost := 0
             for range attacker.Figures() {
-                attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage := ComputeRoll(strength, attacker.getAttackToHit(defender, false))
+                attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreLightningDamage, mostLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageRangedMagical, attacker.GetDamageSource(), DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
                 lightningDamage += moreLightningDamage
                 lost += mostLost
@@ -3663,9 +3744,8 @@ func (model *CombatModel) doThrowAttack(attacker *ArmyUnit, defender *ArmyUnit) 
         strength := int(attacker.GetAbilityValue(data.AbilityThrown))
         var rolls []int
         for range attacker.Figures() {
-            if rand.N(100) < attacker.GetToHitMelee(defender) {
-                // damage += defender.ApplyDamage(strength, units.DamageThrown, false)
-                rolls = append(rolls, strength)
+            if rand.N(100) < attacker.getAttackToHit(defender, false) {
+                rolls = append(rolls, model.applyBlur(attacker, defender, strength, ComputeRoll))
             }
         }
 
@@ -5216,6 +5296,15 @@ func (model *CombatModel) doAnimateDeadUnit(army *Army, killedUnit *ArmyUnit, x 
 
 // playerCasted is true if the player cast the spell, or false if a unit cast the spell
 func (model *CombatModel) InvokeSpell(spellSystem SpellSystem, army *Army, unitCaster *ArmyUnit, spell spellbook.Spell, castedCallback func(bool)){
+    if spell.Name == "Recall Hero" {
+        city := model.Zone.City
+        if city != nil && city.HasSummoningCircle() && city.GetBanner() == army.Player.GetWizard().Banner {
+            if !army.IsAI() {
+                model.Events <- &CombatEventMessage{Message: "Recall Hero cannot be cast in the town containing your Summoning Circle."}
+            }
+            return
+        }
+    }
 
     if model.CheckDispel(spell, army.Player) {
         if !army.IsAI() {
@@ -5334,7 +5423,6 @@ func (model *CombatModel) InvokeSpell(spellSystem SpellSystem, army *Army, unitC
             model.DoAllUnitsSpell(army, spell, TargetEnemy, standardUnitTarget, targetFantastic)
         case "Recall Hero":
             // TODO: remote
-            // FIXME:  check planar seal and summoning circle?
             model.DoTargetUnitSpell(army, spell, TargetFriend, func(target *ArmyUnit){
                 model.AddProjectile(spellSystem.CreateRecallHeroProjectile(target))
                 castedCallback(true)
@@ -6494,11 +6582,13 @@ func (model *CombatModel) DoSummoningSpell(spellSystem SpellSystem, army *Army, 
     side := model.GetSideForPlayer(army.Player)
 
     allowed := func (x int, y int) bool {
-        return model.GetUnit(x, y) == nil && model.IsOnSide(x, y, side)
+        return model.IsOnSide(x, y, side) && model.canPlaceSummonedUnit(x, y)
     }
 
-    // FIXME: pass in a canTarget function that only allows summoning on an empty tile on the casting wizards side of the battlefield
     model.DoTargetTileSpell(army, spell, allowed, func (x int, y int){
+        if !allowed(x, y) {
+            return
+        }
         model.AddProjectile(spellSystem.CreateSummoningCircle(x, y))
         model.RemoteSummoningCircle(x, y)
         // FIXME: there should be a delay between the summoning circle appearing and when the unit appears
@@ -6912,10 +7002,11 @@ func (model *CombatModel) HandleRemoteEvent(spellSystem optional.Optional[SpellS
             army := model.GetArmyById(event.ArmyId)
             army.CounterMagic = event.Value
 
-        case RemoteManaPoolType:
-            event := event.(*RemoteManaPoolEvent)
-            army := model.GetArmyById(event.ArmyId)
-            army.ManaPool += event.Amount
+        case RemoteCastingSkillPowerType:
+            event := event.(*RemoteCastingSkillPowerEvent)
+            if army := model.GetArmyById(event.ArmyId); army != nil {
+                army.addCastingSkillPower(event.Power)
+            }
 
         case RemoteAnimateDeadUnitType:
             event := event.(*RemoteAnimateDeadUnitEvent)
@@ -7304,17 +7395,17 @@ func (model *CombatModel) RemoteDamageIndicator(unit *ArmyUnit, damage int) erro
     return nil
 }
 
-func (model *CombatModel) RemoteManaPool(army *Army, amount int) error {
+func (model *CombatModel) RemoteCastingSkillPower(army *Army, power int) error {
     if model.Remote != nil {
-        event := RemoteManaPoolEvent{
-            Type: RemoteManaPoolType,
+        event := RemoteCastingSkillPowerEvent{
+            Type: RemoteCastingSkillPowerType,
             ArmyId: army.Id,
-            Amount: amount,
+            Power: power,
         }
 
         err := model.Remote.SendEvent(&event)
         if err != nil {
-            log.Error("Failed to send remote damage event: %v", err)
+            log.Error("Failed to send remote casting skill power event: %v", err)
         }
 
         return err
@@ -7953,15 +8044,19 @@ func (model *CombatModel) CreateLightningBoltProjectileEffect(strength int, dama
     })
 }
 
+func applyWarpLightningDamage(unit UnitDamage, roll func(strength, chance int) int) int {
+    damage := 0
+    // Resolve the strongest bolt first. Each bolt has its own defense rolls.
+    for strength := 10; strength > 0; strength-- {
+        hurt, _ := ApplyDamage(unit, []int{roll(strength, 30)}, units.DamageRangedMagical, DamageSourceSpell, DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
+        damage += hurt
+    }
+    return damage
+}
+
 func (model *CombatModel) CreateWarpLightningProjectileEffect(damageIndicator AddDamageIndicators) func(*ArmyUnit) {
     return model.createRemoteProjectileEffect(func(unit *ArmyUnit) {
-        damage := 0
-        // 10 separate attacks are different than a single 55-point attack due to defense
-        for strength := range 10 {
-            hurt, _ := ApplyDamage(unit, []int{ComputeRoll(strength + 1, 30)}, units.DamageRangedMagical, DamageSourceSpell, DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
-            damage += hurt
-        }
-
+        damage := applyWarpLightningDamage(unit, ComputeRoll)
         model.RemoteDamage(unit, DamageNormal, damage)
 
         damageIndicator.AddDamageIndicator(unit, damage)
@@ -7970,6 +8065,13 @@ func (model *CombatModel) CreateWarpLightningProjectileEffect(damageIndicator Ad
             model.KillUnit(unit)
         }
     })
+}
+
+func (army *Army) addCastingSkillPower(power int) {
+    before := army.Player.ComputeCastingSkill()
+    army.Player.AddCastingSkillPower(power)
+    // Only newly unlocked skill is available immediately. It still costs mana to use.
+    army.ManaPool += army.Player.ComputeCastingSkill() - before
 }
 
 func (model *CombatModel) CreateLifeDrainProjectileEffect(reduceResistance int, player ArmyPlayer, unitCaster *ArmyUnit, damageIndicator AddDamageIndicators) func(*ArmyUnit) {
@@ -7986,8 +8088,9 @@ func (model *CombatModel) CreateLifeDrainProjectileEffect(reduceResistance int, 
                 model.RemoteHeal(unitCaster, damage)
             } else {
                 army := model.GetArmyForPlayer(player)
-                army.ManaPool += damage * 3
-                model.RemoteManaPool(army, damage * 3)
+                power := damage * 3
+                army.addCastingSkillPower(power)
+                model.RemoteCastingSkillPower(army, power)
             }
 
             if unit.GetHealth() <= 0 {
@@ -8616,10 +8719,7 @@ func (model *CombatModel) MoveUnit(mover *ArmyUnit, targetX int, targetY int) bo
     // tile where the unit came from is now empty
     model.setTileUnit(mover.X, mover.Y, nil)
 
-    mover.MovesLeft = mover.MovesLeft.Subtract(pathCost(image.Pt(mover.X, mover.Y), image.Pt(targetX, targetY)))
-    if mover.MovesLeft.LessThan(fraction.FromInt(0)) {
-        mover.MovesLeft = fraction.FromInt(0)
-    }
+    mover.MovesLeft = model.movementAfterStep(mover, image.Pt(mover.X, mover.Y), image.Pt(targetX, targetY), mover.MovesLeft)
 
     // unit moves from outside the wall of fire to inside
     if !mover.IsFlying() && model.InsideWallOfFire(targetX, targetY) && !model.InsideWallOfFire(mover.X, mover.Y) {

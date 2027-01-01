@@ -398,6 +398,15 @@ func (enchantment UnitEnchantment) UpkeepMana() int {
     return 0
 }
 
+// IsPermanent reports whether the effect cannot be dispelled or dismissed.
+func (enchantment UnitEnchantment) IsPermanent() bool {
+    switch enchantment {
+        case UnitEnchantmentChaosChannelsDemonWings, UnitEnchantmentChaosChannelsDemonSkin, UnitEnchantmentChaosChannelsFireBreath:
+            return true
+    }
+    return false
+}
+
 // the equivalent spell that would have cast this spell
 func (enchantment UnitEnchantment) SpellName() string {
     switch enchantment {
