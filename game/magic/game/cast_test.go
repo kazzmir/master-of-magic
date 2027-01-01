@@ -259,7 +259,7 @@ func (*NoCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.
 func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
 }
 
-func (*NoCastAnimator) DoCastChangeTerrain(tileX int, tileY int) {
+func (*NoCastAnimator) DoCastChangeTerrain(tileX int, tileY int, apply func()) {
 }
 
 func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player) {

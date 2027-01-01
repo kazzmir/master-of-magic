@@ -7,6 +7,7 @@ import (
     "context"
     "slices"
     "cmp"
+    "sync"
     "math/rand/v2"
     "errors"
 
@@ -62,7 +63,7 @@ type CastAnimator interface {
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
     DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
-    DoCastChangeTerrain(tileX int, tileY int)
+    DoCastChangeTerrain(tileX int, tileY int, apply func())
     DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player)
     DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
@@ -759,7 +760,29 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyCity, SelectedFunc: selected})
         case "Change Terrain":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                animator.DoCastChangeTerrain(tileX, tileY)
+
+                var applyOnce sync.Once
+
+                apply := func() {
+                    applyOnce.Do(func() {
+                        mapObject := model.CurrentMap()
+                        switch mapObject.GetTile(tileX, tileY).Tile.TerrainType() {
+                            case terrain.Desert, terrain.Forest, terrain.Hill, terrain.Swamp:
+                                mapObject.Map.SetTerrainAt(tileX, tileY, terrain.Grass, mapObject.Data, mapObject.Plane)
+                            case terrain.Grass:
+                                mapObject.Map.SetTerrainAt(tileX, tileY, terrain.Forest, mapObject.Data, mapObject.Plane)
+                            case terrain.Volcano:
+                                mapObject.RemoveVolcano(tileX, tileY)
+                            case terrain.Mountain:
+                                mapObject.Map.SetTerrainAt(tileX, tileY, terrain.Hill, mapObject.Data, mapObject.Plane)
+                        }
+                    })
+                }
+
+                // make sure the terrain is changed even if the animator doesn't do anything
+                defer apply()
+
+                animator.DoCastChangeTerrain(tileX, tileY, apply)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeChangeTerrain, SelectedFunc: selected})
@@ -2420,20 +2443,10 @@ func (game *Game) doCastEarthLore(yield coroutine.YieldFunc, tileX int, tileY in
     game.doCastOnMap(yield, tileX, tileY, 45, soundIndex, update)
 }
 
-func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tileY int) {
+func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tileY int, apply func()) {
     update := func (x int, y int, frame int) {
         if frame == 7 {
-            mapObject := game.Model.CurrentMap()
-            switch mapObject.GetTile(x, y).Tile.TerrainType() {
-                case terrain.Desert, terrain.Forest, terrain.Hill, terrain.Swamp:
-                    mapObject.Map.SetTerrainAt(x, y, terrain.Grass, mapObject.Data, mapObject.Plane)
-                case terrain.Grass:
-                    mapObject.Map.SetTerrainAt(x, y, terrain.Forest, mapObject.Data, mapObject.Plane)
-                case terrain.Volcano:
-                    mapObject.RemoveVolcano(x, y)
-                case terrain.Mountain:
-                    mapObject.Map.SetTerrainAt(x, y, terrain.Hill, mapObject.Data, mapObject.Plane)
-            }
+            apply()
         }
     }
 
