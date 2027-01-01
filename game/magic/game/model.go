@@ -2352,13 +2352,13 @@ func (model *GameModel) applyChaosChannels(unit *units.OverworldUnit) {
     unit.AddEnchantment(choice)
 }
 
-// 5% chance to destroy a building in every city, and 15% chance to destroy a garrisoned unit
-func (model *GameModel) maybeDoNaturesWrath(caster *playerlib.Player) {
+// Each building has a 5% chance to collapse and each vulnerable garrison unit a 15% chance to die.
+func (model *GameModel) maybeDoNaturesWrath(caster *playerlib.Player, rollPercent func() int) {
     if model.HasRivalEnchantment(caster, data.EnchantmentNaturesWrath) {
         for _, city := range caster.Cities {
             var toRemove []buildinglib.Building
             for _, building := range city.Buildings.Values() {
-                if rand.N(100) < 5 {
+                if rollPercent() < 5 {
                     toRemove = append(toRemove, building)
                 }
             }
@@ -2373,7 +2373,10 @@ func (model *GameModel) maybeDoNaturesWrath(caster *playerlib.Player) {
             var removeUnits []units.StackUnit
             if stack != nil {
                 for _, unit := range stack.Units() {
-                    if rand.N(100) < 15 {
+                    if unit.IsFlying() || unit.HasAbility(data.AbilityNonCorporeal) {
+                        continue
+                    }
+                    if rollPercent() < 15 {
                         log.Printf("Natures wrath: destroy unit %v", unit.GetName())
                         removeUnits = append(removeUnits, unit)
                     }

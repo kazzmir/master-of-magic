@@ -505,6 +505,49 @@ func TestCastBasicGlobalEnchantments(test *testing.T) {
     }
 }
 
+func TestNaturesWrathGarrisonImmunities(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+    rival := model.AddPlayer(setup.WizardCustom{Banner: data.BannerGreen}, false)
+    rival.AddEnchantment(data.EnchantmentNaturesWrath)
+
+    const x, y = 0, 0
+    overworld := model.CurrentMap()
+    city := caster.AddCity(citylib.MakeCity("target town", x, y, data.RaceBarbarian, nil, overworld, model, caster))
+    city.AddBuilding(buildinglib.BuildingGranary)
+    addUnit := func(base units.Unit) units.StackUnit {
+        return caster.AddUnit(units.MakeOverworldUnitFromUnit(base, x, y, model.Plane, caster.GetBanner(), caster.MakeExperienceInfo(), caster.MakeUnitEnchantmentProvider()))
+    }
+    ground := addUnit(units.BarbarianSpearmen)
+    flying := addUnit(units.Gargoyle)
+    nonCorporeal := addUnit(units.BarbarianSpearmen)
+    nonCorporeal.AddEnchantment(data.UnitEnchantmentWraithForm)
+    if !flying.IsFlying() || nonCorporeal.IsFlying() || !nonCorporeal.HasAbility(data.AbilityNonCorporeal) {
+        test.Fatal("expected one flying unit and one non-flying, non-corporeal unit")
+    }
+
+    model.maybeDoNaturesWrath(caster, func() int { return 0 })
+    if caster.FindStackByUnit(ground) != nil || city.Buildings.Contains(buildinglib.BuildingGranary) {
+        test.Error("Nature's Wrath should destroy the vulnerable unit and building on a roll of 0")
+    }
+    for _, unit := range []units.StackUnit{flying, nonCorporeal} {
+        if caster.FindStackByUnit(unit) == nil {
+            test.Errorf("Nature's Wrath killed immune garrison unit %s", unit.GetName())
+        }
+    }
+}
+
 func TestCastPlaneShift(test *testing.T) {
     model := MakeGameModel(
         terrain.MakeFakeTerrainData(),

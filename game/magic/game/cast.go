@@ -128,7 +128,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
     }
 
     if spell.IsOfRealm(data.ChaosMagic) || spell.IsOfRealm(data.DeathMagic) {
-        model.maybeDoNaturesWrath(player)
+        model.maybeDoNaturesWrath(player, func() int { return rand.N(100) })
     }
 
     switch spell.Name {
