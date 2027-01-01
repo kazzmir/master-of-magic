@@ -242,6 +242,68 @@ func TestCastBasicUnitEnchantments(test *testing.T) {
     })
 }
 
+func TestCastOverlandHolyEnchantments(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 20),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, true)
+
+    for x, scenario := range []struct {
+        name string
+        base units.Unit
+        channeled, undead, want bool
+    }{
+        {"normal", units.BarbarianSpearmen, false, false, true},
+        {"hero", units.HeroRakir, false, false, true},
+        {"fantastic", units.Angel, false, false, false},
+        {"undead", units.BarbarianSpearmen, false, true, false},
+        {"chaos-channeled", units.BarbarianSpearmen, true, false, true},
+        {"undead and chaos-channeled", units.BarbarianSpearmen, true, true, false},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            base := units.MakeOverworldUnitFromUnit(scenario.base, x, 0, model.Plane, caster.GetBanner(), caster.MakeExperienceInfo(), caster.MakeUnitEnchantmentProvider())
+            var unit units.StackUnit = base
+            if scenario.base.Race == data.RaceHero {
+                unit = herolib.MakeHero(base, herolib.HeroRakir, "Rakir")
+            }
+            if scenario.channeled {
+                unit.AddEnchantment(data.UnitEnchantmentChaosChannelsDemonSkin)
+            }
+            if scenario.undead {
+                unit.SetUndead()
+            }
+            caster.AddUnit(unit)
+
+            for _, name := range []string{"Holy Armor", "Holy Weapon"} {
+                spell := spellbook.Spell{Name: name, Magic: data.LifeMagic}
+                var eventGroup EventGroup
+                model.doCastSpell(caster, spell, &eventGroup)
+                if len(eventGroup.Events) == 0 {
+                    test.Fatalf("%s did not produce a casting event", name)
+                }
+                target, ok := eventGroup.Events[0].(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeFriendlyUnit {
+                    test.Fatalf("%s did not request a friendly target", name)
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, 0)
+                if got := unit.HasEnchantment(spell.GetUnitEnchantment()); got != scenario.want {
+                    test.Errorf("%s applied = %t, want %t", name, got, scenario.want)
+                }
+            }
+        })
+    }
+}
+
 type NoCastAnimator struct {
 }
 

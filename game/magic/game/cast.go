@@ -219,10 +219,16 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             model.doCastOnUnit(player, spell, choice.CastAnimationIndex(), before, after, eventGroup)
         case "Endurance":
             model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentEndurance, eventGroup)
-        case "Holy Armor":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyArmor, eventGroup)
-        case "Holy Weapon":
-            model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentHolyWeapon, eventGroup)
+        case "Holy Armor", "Holy Weapon":
+            before := func (unit units.StackUnit) bool {
+                // Check the original race so Chaos-channeled normal units and heroes remain valid overland.
+                if unit.IsUndead() || unit.GetRawUnit().Race == data.RaceFantastic {
+                    eventGroup.AddEvent(&GameEventNotice{Message: fmt.Sprintf("That unit cannot be targeted by %s", spell.Name)})
+                    return false
+                }
+                return true
+            }
+            model.doCastUnitEnchantmentFull(player, spell, spell.GetUnitEnchantment(), before, noUnitEnchantmentCallback, eventGroup)
         case "Invulnerability":
             model.doCastUnitEnchantment(player, spell, data.UnitEnchantmentInvulnerability, eventGroup)
         case "Planar Travel":
