@@ -594,6 +594,50 @@ func TestCastPlaneShift(test *testing.T) {
     }
 }
 
+func TestSummonChampionSpellbookPrerequisites(test *testing.T) {
+    for _, check := range []struct {
+        name string
+        hero herolib.HeroType
+        realm data.MagicType
+        otherRealm data.MagicType
+    }{
+        {"Mortu", herolib.HeroMortu, data.DeathMagic, data.LifeMagic},
+        {"Ravashack", herolib.HeroRavashack, data.DeathMagic, data.LifeMagic},
+        {"Roland", herolib.HeroRoland, data.LifeMagic, data.DeathMagic},
+        {"Elana", herolib.HeroElana, data.LifeMagic, data.DeathMagic},
+    } {
+        test.Run(check.name, func(test *testing.T) {
+            model := &GameModel{}
+            champion := &herolib.Hero{HeroType: check.hero, Status: herolib.StatusAvailable}
+            ordinary := &herolib.Hero{HeroType: herolib.HeroRakir, Status: herolib.StatusAvailable}
+            caster := &playerlib.Player{HeroPool: map[herolib.HeroType]*herolib.Hero{
+                champion.HeroType: champion,
+                ordinary.HeroType: ordinary,
+            }}
+            expectSummon := func(want *herolib.Hero) {
+                test.Helper()
+                var events EventGroup
+                model.doSummonHero(caster, true, &events)
+                for _, event := range events.Events {
+                    if hire, ok := event.(*GameEventHireHero); ok {
+                        if hire.Hero != want {
+                            test.Errorf("summoned hero type %v, want %v", hire.Hero.HeroType, want.HeroType)
+                        }
+                        return
+                    }
+                }
+                test.Error("Summon Champion did not offer a hero")
+            }
+
+            expectSummon(ordinary)
+            caster.Wizard.Books = []data.WizardBook{{Magic: check.otherRealm, Count: 1}}
+            expectSummon(ordinary)
+            caster.Wizard.Books = []data.WizardBook{{Magic: check.realm, Count: 1}}
+            expectSummon(champion) // Fame remains zero; summoning ignores hiring fame.
+        })
+    }
+}
+
 func TestCastSummonHero(test *testing.T) {
     doTest := func (test *testing.T, spellName string, blockChampions bool, expectChampion bool) {
         test.Helper()

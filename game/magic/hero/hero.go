@@ -62,6 +62,18 @@ const (
     HeroNone
 )
 
+// RequiredSummoningRealm is the realm in which a wizard must own at least one
+// spellbook to summon this hero, or MagicNone if there is no book requirement.
+func (heroType HeroType) RequiredSummoningRealm() data.MagicType {
+    switch heroType {
+        case HeroElana, HeroRoland:
+            return data.LifeMagic
+        case HeroMortu, HeroRavashack:
+            return data.DeathMagic
+    }
+    return data.MagicNone
+}
+
 func (heroType HeroType) GetRequiredFame() int {
     switch heroType {
         case HeroTorin: return 0

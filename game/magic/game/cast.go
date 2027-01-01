@@ -1876,10 +1876,14 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, ev
 
     var choices []*herolib.Hero
     for _, hero := range player.HeroPool {
-        // torin is not summonable through this method
-        if hero.Status == herolib.StatusAvailable && hero.IsChampion() == champion && hero.HeroType != herolib.HeroTorin {
-            choices = append(choices, hero)
+        // Torin is summoned only through Incarnation.
+        if hero == nil || hero.Status != herolib.StatusAvailable || hero.IsChampion() != champion || hero.HeroType == herolib.HeroTorin {
+            continue
         }
+        if realm := hero.HeroType.RequiredSummoningRealm(); realm != data.MagicNone && player.Wizard.MagicLevel(realm) < 1 {
+            continue
+        }
+        choices = append(choices, hero)
     }
 
     if len(choices) == 0 && champion {
