@@ -2831,14 +2831,24 @@ func (game *Game) doCastGlobalEnchantment(yield coroutine.YieldFunc, player *pla
 }
 
 func (model *GameModel) doCastFloatingIsland(animator CastAnimator, player *playerlib.Player, tileX int, tileY int) {
-    update := func (x int, y int, frame int) {
-        if frame == 5 {
+    var applyOnce sync.Once
+
+    apply := func() {
+        applyOnce.Do(func() {
             overworldUnit := units.MakeOverworldUnitFromUnit(units.FloatingIsland, tileX, tileY, model.CurrentMap().Plane, player.Wizard.Banner, player.MakeExperienceInfo(), player.MakeUnitEnchantmentProvider())
             player.AddUnit(overworldUnit)
             player.LiftFog(tileX, tileY, 1, model.Plane)
             model.discoverWizards()
+        })
+    }
+
+    update := func (x int, y int, frame int) {
+        if frame == 5 {
+            apply()
         }
     }
+
+    defer apply()
 
     animator.DoCastOnMap(tileX, tileY, 1, 29, update)
 }
