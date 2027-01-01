@@ -2032,8 +2032,7 @@ func TestCastFloatingIsland(test *testing.T) {
             continue
         }
 
-        // The island is created by the map animation's frame callback.
-        target.SelectedFunc(&mapFramesCastAnimator{frames: 7}, model, x, y)
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
         stack := caster.FindStack(x, y, data.PlaneMyrror)
         if stack == nil || stack.Size() != 1 {
             test.Fatal("Floating Island did not create a one-unit stack at the targeted water tile")
