@@ -752,16 +752,6 @@ func (game *Game) UpdateImages() {
     }
 }
 
-func (game *Game) GetPlayerByBanner(banner data.BannerType) *playerlib.Player {
-    for _, player := range game.Model.Players {
-        if player.GetBanner() == banner {
-            return player
-        }
-    }
-
-    return nil
-}
-
 type CityValidArea map[image.Point]bool
 
 func (area CityValidArea) FindLocation() (int, int, bool) {
@@ -2377,10 +2367,6 @@ func (animator *gameCastAnimator) DoCastOnMap(tileX int, tileY int, animationInd
 
 func (animator *gameCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[buildinglib.Building]) {
     animator.game.showCityEarthquake(animator.yield, city, player, destroyed)
-}
-
-func (animator *gameCastAnimator) DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int) {
-    animator.game.doDisenchantArea(animator.yield, player, spell, disenchantTrue, tileX, tileY)
 }
 
 func (animator *gameCastAnimator) Pause() {

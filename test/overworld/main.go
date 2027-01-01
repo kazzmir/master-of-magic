@@ -3262,9 +3262,9 @@ func createScenario34(cache *lbx.LbxCache) *gamelib.Game {
 
     node = nodes[terrain.SorceryNode][0]
     game.Model.CurrentMap().RemoveEncounter(node.X, node.Y)
-    node.Node.MeldingWizard = player2
+    node.Node.MeldingWizard = player1
     node.Node.Warped = true
-    node.Node.WarpedOwner = player1
+    node.Node.WarpedOwner = player2
     player1.LiftFog(node.X, node.Y, 3, data.PlaneArcanus)
 
     node = nodes[terrain.ChaosNode][0]

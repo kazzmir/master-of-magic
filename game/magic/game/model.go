@@ -4018,6 +4018,16 @@ func (model *GameModel) GetNeutralPlayer() *playerlib.Player {
     return nil
 }
 
+func (model *GameModel) GetPlayerByBanner(banner data.BannerType) *playerlib.Player {
+    for _, player := range model.Players {
+        if player.GetBanner() == banner {
+            return player
+        }
+    }
+
+    return nil
+}
+
 func (model *GameModel) GetHumanPlayer() *playerlib.Player {
     for _, player := range model.Players {
         if player.IsHuman() {

@@ -62,7 +62,6 @@ type CastAnimator interface {
     DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment)
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
-    DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
     ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding building.Building, name string)
     PlaySound(sound int)
 
@@ -908,14 +907,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
         case "Disenchant Area":
 
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                animator.DoDisenchantArea(player, spell, false, tileX, tileY)
+                doDisenchantArea(animator, player, spell, false, tileX, tileY, model)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected})
         case "Disenchant True":
 
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                animator.DoDisenchantArea(player, spell, true, tileX, tileY)
+                doDisenchantArea(animator, player, spell, true, tileX, tileY, model)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeDisenchant, SelectedFunc: selected})
@@ -1679,8 +1678,8 @@ func (model *GameModel) doCastSpellWard(player *playerlib.Player, spell spellboo
     eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeFriendlyCity, SelectedFunc: selectCity})
 }
 
-func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int) {
-    game.doCastOnMap(yield, tileX, tileY, 9, spell.Sound, func (x int, y int, animationFrame int){})
+func doDisenchantArea(animator CastAnimator, player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int, model *GameModel) {
+    animator.DoCastOnMap(tileX, tileY, 9, spell.Sound, func (x int, y int, animationFrame int){})
 
     disenchantStrength := spell.Cost(true)
     if disenchantTrue {
@@ -1692,15 +1691,15 @@ func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.
         disenchantStrength *= 2
     }
 
-    allSpells := game.AllSpells()
+    allSpells := model.allSpells
 
-    city, _ := game.Model.FindCity(tileX, tileY, game.Model.Plane)
+    city, _ := model.FindCity(tileX, tileY, model.Plane)
     if city != nil {
         for _, enchantment := range city.Enchantments.Values() {
             if enchantment.Owner != player.GetBanner() {
                 spell := allSpells.FindByName(enchantment.Enchantment.SpellName())
                 cost := spell.Cost(true)
-                dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, &game.GetPlayerByBanner(enchantment.Owner).Wizard)
+                dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, &model.GetPlayerByBanner(enchantment.Owner).Wizard)
                 if spellbook.RollDispelChance(dispellChance) {
                     city.RemoveEnchantments(enchantment.Enchantment)
                 }
@@ -1708,7 +1707,7 @@ func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.
         }
     }
 
-    stack, owner := game.Model.FindStack(tileX, tileY, game.Model.Plane)
+    stack, owner := model.FindStack(tileX, tileY, model.Plane)
     if stack != nil && owner != player {
         for _, unit := range stack.Units() {
             var toRemove []data.UnitEnchantment
@@ -1727,12 +1726,12 @@ func (game *Game) doDisenchantArea(yield coroutine.YieldFunc, player *playerlib.
         }
     }
 
-    mapUse := game.GetMap(game.Model.Plane)
+    mapUse := model.GetMap(model.Plane)
     magicNode := mapUse.GetMagicNode(tileX, tileY)
     if magicNode != nil && magicNode.Warped && magicNode.WarpedOwner != player {
         warpNode := allSpells.FindByName("Warp Node")
         cost := warpNode.Cost(true)
-        dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, warpNode.Magic, &game.GetPlayerByBanner(magicNode.WarpedOwner.GetBanner()).Wizard)
+        dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, warpNode.Magic, &model.GetPlayerByBanner(magicNode.WarpedOwner.GetBanner()).Wizard)
 
         if rand.N(100) < dispellChance {
             magicNode.Warped = false
