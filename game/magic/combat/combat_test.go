@@ -712,6 +712,48 @@ func (unit *OverrideToHitMelee) GetToHitMelee() int {
     return 1000
 }
 
+func TestBlur(test *testing.T) {
+    model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+    makeUnit := func(team Team) *ArmyUnit {
+        unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+        return &ArmyUnit{Unit: unit, Team: team, Model: model}
+    }
+    attacker := makeUnit(TeamAttacker)
+    defender := makeUnit(TeamDefender)
+    toHit := attacker.GetToHitMelee(defender)
+    model.DefendingArmy.AddEnchantment(data.CombatEnchantmentBlur)
+
+    if got := attacker.GetToHitMelee(defender); got != toHit {
+        test.Errorf("Blur changed To Hit from %d to %d", toHit, got)
+    }
+
+    const rawDamage = 3
+    got := model.applyBlur(attacker, defender, rawDamage, func(strength, chance int) int {
+        if strength != rawDamage || chance != 90 {
+            test.Errorf("Blur rolled %d dice at %d%%, want %d dice at 90%%", strength, chance, rawDamage)
+        }
+        return 2
+    })
+    if got != 2 {
+        test.Errorf("Blur left %d damage, want 2", got)
+    }
+
+    noRoll := func(strength, chance int) int {
+        test.Error("Blur rolled against an attack it should not affect")
+        return 0
+    }
+    if got := model.applyBlur(defender, attacker, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur reduced damage dealt by its own side")
+    }
+    if got := model.applyBlur(makeUnit(TeamDefender), defender, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur reduced damage from a friendly attacker")
+    }
+    defender.Curses = append(defender.Curses, data.UnitCurseBlackSleep)
+    if got := model.applyBlur(attacker, defender, rawDamage, noRoll); got != rawDamage {
+        test.Error("Blur protected a sleeping defender")
+    }
+}
+
 func TestRangedAttack(test *testing.T){
     defendingArmy := &Army{
         Player: playerlib.MakePlayer(setup.WizardCustom{}, false, 1, 1, map[herolib.HeroType]string{}, &playerlib.NoGlobalEnchantments{}),

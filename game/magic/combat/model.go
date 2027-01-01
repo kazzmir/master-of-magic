@@ -1107,11 +1107,6 @@ func (unit *ArmyUnit) GetToHitMelee(defender *ArmyUnit) int {
         modifier -= 10
     }
 
-    // FIXME: blur doesn't affect to hit, instead it directly reduces damage points
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlur, oppositeTeam(unit.Team)) {
-        modifier -= 10
-    }
-
     if unit.Model.IsEnchantmentActive(data.CombatEnchantmentWarpReality, TeamEither) {
         // all non chaos fantastic units get -10 to hit
         isChaos := unit.Unit.GetRace() == data.RaceFantastic && unit.GetRealm() == data.ChaosMagic
@@ -1992,7 +1987,9 @@ func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) i
 
     }
 
-    return defender.ReduceInvulnerability(ComputeRoll(unit.GetRangedAttackPower(), toHit))
+    damage := ComputeRoll(unit.GetRangedAttackPower(), toHit)
+    damage = unit.Model.applyBlur(unit, defender, damage, ComputeRoll)
+    return defender.ReduceInvulnerability(damage)
 }
 
 func (unit *ArmyUnit) ComputeMeleeDamage(defender *ArmyUnit, fearFigure int, counterAttack bool) ([]int, bool) {
@@ -2013,7 +2010,8 @@ func (unit *ArmyUnit) ComputeMeleeDamage(defender *ArmyUnit, fearFigure int, cou
             // counter attack to-hit might be penalized
             toHit = unit.GetCounterAttackToHit(defender)
         }
-        rolls = append(rolls, ComputeRoll(unit.GetMeleeAttackPower(), toHit))
+        damage := ComputeRoll(unit.GetMeleeAttackPower(), toHit)
+        rolls = append(rolls, unit.Model.applyBlur(unit, defender, damage, ComputeRoll))
     }
 
     return rolls, hit
@@ -2496,6 +2494,17 @@ func ComputeRoll(strength int, chance int) int {
     }
 
     return out
+}
+
+// Blur discards each point of raw enemy attack damage with a separate 10% roll,
+// before the defender's damage reductions and defense rolls. Spells and special
+// damage (such as Immolation or Doom Gaze) do not use this attack-only step.
+func (model *CombatModel) applyBlur(attacker, defender *ArmyUnit, damage int, roll func(strength, chance int) int) int {
+    if damage > 0 && attacker.Team != defender.Team && !defender.IsAsleep() &&
+        model.IsEnchantmentActive(data.CombatEnchantmentBlur, defender.Team) {
+        return roll(damage, 90)
+    }
+    return damage
 }
 
 // distance -> cost multiplier:
@@ -3562,6 +3571,7 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             // one breath attack per figure
             for range attacker.Figures() {
                 attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreDamage, moreLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageFire, attacker.GetDamageSource(), DamageModifiers{Magic: data.ChaosMagic})
                 fireDamage += moreDamage
                 lost += moreLost
@@ -3583,6 +3593,7 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             lost := 0
             for range attacker.Figures() {
                 attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreLightningDamage, mostLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageRangedMagical, attacker.GetDamageSource(), DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
                 lightningDamage += moreLightningDamage
                 lost += mostLost
@@ -3664,8 +3675,7 @@ func (model *CombatModel) doThrowAttack(attacker *ArmyUnit, defender *ArmyUnit) 
         var rolls []int
         for range attacker.Figures() {
             if rand.N(100) < attacker.GetToHitMelee(defender) {
-                // damage += defender.ApplyDamage(strength, units.DamageThrown, false)
-                rolls = append(rolls, strength)
+                rolls = append(rolls, model.applyBlur(attacker, defender, strength, ComputeRoll))
             }
         }
 
