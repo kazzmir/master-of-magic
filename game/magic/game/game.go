@@ -5590,7 +5590,7 @@ func (game *Game) MakeHudUI() *uilib.UI {
                     PlaySoundLeftClick: true,
                     LeftClick: func(this *uilib.UIElement){
                         // cannot toggle stasis units
-                        if unit.GetBusy().IsStasis() {
+                        if unit.GetBusy() == units.BusyStatusStasis {
                             return
                         }
 
@@ -6142,16 +6142,13 @@ func (game *Game) MakeHudUI() *uilib.UI {
     return ui
 }
 
-func handleStasis(stack *playerlib.UnitStack, rollD10 func() int) {
+func handleStasis(stack *playerlib.UnitStack) {
+    // this seems like a reasonable place to handle stasis, but it could be moved elsewhere
     for _, unit := range stack.Units() {
-        switch unit.GetBusy() {
-            case units.BusyStatusStasisInitial:
-                // The first affected turn is lost without a save.
-                unit.SetBusy(units.BusyStatusStasis)
-            case units.BusyStatusStasis:
-                if rollD10() <= combat.GetResistanceFor(unit, data.SorceryMagic) - 5 {
-                    unit.SetBusy(units.BusyStatusNone)
-                }
+        if unit.GetBusy() == units.BusyStatusStasis {
+            if rand.N(10) + 1 < combat.GetResistanceFor(unit, data.SorceryMagic) - 5 {
+                unit.SetBusy(units.BusyStatusNone)
+            }
         }
     }
 }

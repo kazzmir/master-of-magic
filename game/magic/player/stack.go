@@ -46,7 +46,7 @@ func MakeUnitStackFromUnits(units []units.StackUnit) *UnitStack {
     }
 
     for _, unit := range units {
-        stack.active[unit] = !unit.GetBusy().IsStasis()
+        stack.active[unit] = true
     }
 
     return stack
@@ -319,14 +319,11 @@ func (stack *UnitStack) AllActive() bool {
 func (stack *UnitStack) SetActive(unit units.StackUnit, active bool){
     _, ok := stack.active[unit]
     if ok {
-        stack.active[unit] = active && !unit.GetBusy().IsStasis()
+        stack.active[unit] = active
     }
 }
 
 func (stack *UnitStack) ToggleActive(unit units.StackUnit){
-    if unit.GetBusy().IsStasis() {
-        return
-    }
     value, ok := stack.active[unit]
     if ok {
         // if unit is active then set to inactive
@@ -369,7 +366,7 @@ func (stack *UnitStack) AddUnit(unit units.StackUnit){
         return
     }
     stack.units = append(stack.units, unit)
-    stack.active[unit] = !unit.GetBusy().IsStasis()
+    stack.active[unit] = true
 }
 
 func (stack *UnitStack) IsActive(unit units.StackUnit) bool {

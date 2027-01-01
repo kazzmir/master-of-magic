@@ -587,9 +587,9 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
 
                     animator.DoCastOnMap(tileX, tileY, 53, spell.Sound, func (x int, y int, animationFrame int) {})
 
+                    // FIXME: maybe apply a Stasis unit enchantment so the user can see the unit is under the stasis effect?
                     for _, unit := range stack.Units() {
-                        unit.SetBusy(units.BusyStatusStasisInitial)
-                        stack.SetActive(unit, false)
+                        unit.SetBusy(units.BusyStatusStasis)
                     }
 
                 }

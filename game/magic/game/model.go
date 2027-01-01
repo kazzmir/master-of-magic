@@ -1502,7 +1502,7 @@ func (model *GameModel) DoNextTurn() {
         } else {
             // neutral enemies should reset their moves each turn
             for _, stack := range player.Stacks {
-                handleStasis(stack, func() int { return rand.N(10) + 1 })
+                handleStasis(stack)
                 stack.ResetMoves()
                 stack.EnableMovers()
             }
@@ -2299,7 +2299,7 @@ func (model *GameModel) StartPlayerTurn(player *playerlib.Player) {
             rate = 1
         }
 
-        handleStasis(stack, func() int { return rand.N(10) + 1 })
+        handleStasis(stack)
 
         stack.NaturalHeal(rate)
         stack.ResetMoves()
@@ -2575,7 +2575,7 @@ func (model *GameModel) DoMeld(unit units.StackUnit, player *playerlib.Player, n
 func (model *GameModel) MaybeBuildRoads(stack *playerlib.UnitStack, player *playerlib.Player) bool {
     var buildRoadUnits []units.StackUnit
     for _, unit := range stack.Units() {
-        if !unit.GetBusy().IsStasis() && len(unit.GetBuildRoadPath()) > 0 {
+        if len(unit.GetBuildRoadPath()) > 0 {
             buildRoadUnits = append(buildRoadUnits, unit)
         }
     }
@@ -3256,27 +3256,19 @@ type MovementHandler interface {
 // FIXME: can this just use doMoveSelectedUnit?
 // returns the rest of the path the stack should walk (nil if the path ends)
 func (model *GameModel) DoAiMoveUnit(handlers MovementHandler, player *playerlib.Player, stack *playerlib.UnitStack) pathfinding.Path {
-    path := stack.CurrentPath
-    if len(path) == 0 {
-        return nil
-    }
-
-    // Leave frozen units behind rather than clearing their status along with ordinary orders.
-    stackUnits := stack.Units()
-    var frozen []units.StackUnit
-    for _, unit := range stackUnits {
-        if unit.GetBusy().IsStasis() {
-            frozen = append(frozen, unit)
+    if len(stack.Units()) > 0 {
+        // stack = player.SplitStack(stack, stack.ActiveUnits())
+        for _, unit := range stack.Units() {
+            unit.SetBusy(units.BusyStatusNone)
         }
     }
-    if len(frozen) == len(stackUnits) {
+
+    // FIXME: split the stack into just the active units in case some are busy or out of moves
+    // path := move.Path
+    path := stack.CurrentPath
+
+    if len(path) == 0 {
         return nil
-    }
-    if len(frozen) > 0 {
-        player.SplitStack(stack, frozen)
-    }
-    for _, unit := range stack.Units() {
-        unit.SetBusy(units.BusyStatusNone)
     }
 
     to := path[0]
@@ -4065,9 +4057,7 @@ func (model *GameModel) RelocateUnit(player *playerlib.Player, unit units.StackU
 
     model.ResolveStackAt(summonCity.X, summonCity.Y, summonCity.Plane)
 
-    if !unit.GetBusy().IsStasis() {
-        unit.SetBusy(units.BusyStatusNone)
-    }
+    unit.SetBusy(units.BusyStatusNone)
 }
 
 func (model *GameModel) ComputeWizardPower(player *playerlib.Player) playerlib.WizardPower {

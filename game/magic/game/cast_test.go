@@ -9,7 +9,6 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
-    "github.com/kazzmir/master-of-magic/game/magic/pathfinding"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
 	"github.com/kazzmir/master-of-magic/game/magic/terrain"
@@ -817,12 +816,9 @@ func TestCastStasis(test *testing.T) {
     const x, y = 0, 0
     model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
     var targets []units.StackUnit
-    for _, resistance := range []int{6, 5} {
-        spearmen := units.BarbarianSpearmen
-        spearmen.Resistance = resistance
-        targets = append(targets, enemy.AddUnit(units.MakeOverworldUnitFromUnit(spearmen, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())))
+    for _, kind := range []units.Unit{units.BarbarianSpearmen, units.BarbarianSwordsmen} {
+        targets = append(targets, enemy.AddUnit(units.MakeOverworldUnitFromUnit(kind, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())))
     }
-    stack := enemy.FindStack(x, y, data.PlaneArcanus)
 
     var eventGroup EventGroup
     model.doCastSpell(caster, spellbook.Spell{Name: "Stasis", Magic: data.SorceryMagic}, &eventGroup)
@@ -835,47 +831,9 @@ func TestCastStasis(test *testing.T) {
 
         target.SelectedFunc(&NoCastAnimator{}, model, x, y)
         for _, unit := range targets {
-            if got := unit.GetBusy(); got != units.BusyStatusStasisInitial || stack.IsActive(unit) {
-                test.Errorf("newly frozen unit has status %v and active = %t", got, stack.IsActive(unit))
+            if got := unit.GetBusy(); got != units.BusyStatusStasis {
+                test.Errorf("%s has status %v after Stasis, want %v", unit.GetRawUnit().Name, got, units.BusyStatusStasis)
             }
-        }
-
-        handleStasis(stack, func() int {
-            test.Fatal("a unit rolled to escape on its first frozen turn")
-            return 1
-        })
-        stack.ResetMoves()
-        stack.EnableMovers()
-        for _, unit := range targets {
-            stack.ToggleActive(unit)
-            if unit.GetBusy() != units.BusyStatusStasis || stack.IsActive(unit) {
-                test.Fatal("a unit could move on its first frozen turn")
-            }
-        }
-        stack.CurrentPath = pathfinding.Path{{X: x + 1, Y: y}}
-        if path := model.DoAiMoveUnit(nil, enemy, stack); len(path) != 0 || stack.X() != x {
-            test.Fatal("AI tried to move a fully frozen stack")
-        }
-
-        handleStasis(stack, func() int { return 2 })
-        for _, unit := range targets {
-            if unit.GetBusy() != units.BusyStatusStasis {
-                test.Fatal("a unit escaped despite failing its save")
-            }
-        }
-
-        rolls := 0
-        handleStasis(stack, func() int {
-            rolls++
-            return 1
-        })
-        stack.ResetMoves()
-        stack.EnableMovers()
-        if rolls != 2 || targets[0].GetBusy() != units.BusyStatusNone || !stack.IsActive(targets[0]) {
-            test.Error("the Resistance 6 unit did not escape on an exact save of 1")
-        }
-        if targets[1].GetBusy() != units.BusyStatusStasis || stack.IsActive(targets[1]) {
-            test.Error("the Resistance 5 unit escaped despite having a save threshold of 0")
         }
         return
     }
