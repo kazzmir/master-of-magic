@@ -1211,13 +1211,83 @@ func TestCastCallTheVoid(test *testing.T) {
     test.Fatal("Call the Void did not request an enemy city target")
 }
 
+type changeTerrainCastAnimator struct {
+    NoCastAnimator
+}
+
+func (*changeTerrainCastAnimator) DoCastChangeTerrain(tileX int, tileY int, apply func()) {
+    apply()
+}
+
+func TestCastChangeTerrain(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        start terrain.Tile
+        want terrain.TerrainType
+        animator CastAnimator
+    }{
+        {"desert to grass", terrain.TileAllDesert1, terrain.Grass, &NoCastAnimator{}},
+        {"forest to grass", terrain.TileForest1, terrain.Grass, &NoCastAnimator{}},
+        {"hill to grass", terrain.TileHills1, terrain.Grass, &NoCastAnimator{}},
+        {"swamp to grass", terrain.TileSwamp1, terrain.Grass, &NoCastAnimator{}},
+        {"grass to forest", terrain.TileGrasslands1, terrain.Forest, &NoCastAnimator{}},
+        {"grass to forest with animation callback", terrain.TileGrasslands1, terrain.Forest, &changeTerrainCastAnimator{}},
+        {"mountain to hill", terrain.TileMountain1, terrain.Hill, &NoCastAnimator{}},
+        {"volcano to mountain", terrain.TileVolcano, terrain.Mountain, &NoCastAnimator{}},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+            const x, y = 0, 0
+            arcanus := model.CurrentMap()
+            if scenario.start.TerrainType() == terrain.Volcano {
+                arcanus.SetVolcano(x, y, caster)
+            } else {
+                arcanus.Map.Terrain[x][y] = scenario.start.Index(arcanus.Plane)
+            }
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Change Terrain", Magic: data.NatureMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeChangeTerrain {
+                    continue
+                }
+
+                // Grass would turn into forest and then back into grass if the effect ran twice.
+                target.SelectedFunc(scenario.animator, model, x, y)
+                if got := arcanus.GetTile(x, y).Tile.TerrainType(); got != scenario.want {
+                    test.Errorf("terrain after Change Terrain = %v, want %v", got, scenario.want)
+                }
+                if scenario.start.TerrainType() == terrain.Volcano && arcanus.HasVolcano(x, y) {
+                    test.Error("Change Terrain did not remove the volcano")
+                }
+                return
+            }
+            test.Fatal("Change Terrain did not request a terrain target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Change Terrain"
 "Cruel Unminding"
 "Drain Power"
 "Transmute"
