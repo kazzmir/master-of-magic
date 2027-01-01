@@ -974,17 +974,13 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     return false
                 }
 
-                if unit.GetX() == summonCity.X && unit.GetY() == summonCity.Y {
+                if unit.GetPlane() == summonCity.Plane && unit.GetX() == summonCity.X && unit.GetY() == summonCity.Y {
                     eventGroup.AddEvent(&GameEventNotice{Message: "Your unit is already in this city"})
                     return false
                 }
 
-                if unit.GetPlane() != summonCity.Plane && model.IsGlobalEnchantmentActive(data.EnchantmentPlanarSeal) {
-                    eventGroup.AddEvent(&GameEventNotice{Message: "Your unit cannot planar travel to this location"})
-                    return false
-                }
-
-               return true
+                // Word of Recall can teleport between planes even under Planar Seal.
+                return true
             }
             after := func (unit units.StackUnit) bool {
                 model.RelocateUnit(player, unit)

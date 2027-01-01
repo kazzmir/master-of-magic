@@ -2127,9 +2127,12 @@ func TestCastWordOfRecall(test *testing.T) {
     for _, scenario := range []struct {
         name string
         planarSeal bool
+        cityX int
     }{
-        {"recalls across planes", false},
-        {"blocked by Planar Seal", true},
+        {"recalls across planes", false, 1},
+        {"bypasses Planar Seal", true, 1},
+        {"recalls to matching coordinates on the other plane", false, 0},
+        {"bypasses Planar Seal at matching coordinates", true, 0},
     } {
         test.Run(scenario.name, func(test *testing.T) {
             model := MakeGameModel(
@@ -2146,7 +2149,7 @@ func TestCastWordOfRecall(test *testing.T) {
             )
 
             const x, y = 0, 0
-            const cityX, cityY = 1, 0
+            cityX, cityY := scenario.cityX, y
             arcanus := model.GetMap(data.PlaneArcanus)
             myrror := model.GetMap(data.PlaneMyrror)
             arcanus.Map = terrain.MakeMap(1, 2)
@@ -2165,7 +2168,6 @@ func TestCastWordOfRecall(test *testing.T) {
             want := city.GetPlanePoint()
             if scenario.planarSeal {
                 caster.AddEnchantment(data.EnchantmentPlanarSeal)
-                want = unit.GetPlanePoint()
             }
 
             var eventGroup EventGroup
