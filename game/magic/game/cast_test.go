@@ -259,9 +259,6 @@ func (*NoCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.
 func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
 }
 
-func (*NoCastAnimator) DoCastChangeTerrain(tileX int, tileY int, apply func()) {
-}
-
 func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
 }
 
@@ -1211,14 +1208,6 @@ func TestCastCallTheVoid(test *testing.T) {
     test.Fatal("Call the Void did not request an enemy city target")
 }
 
-type changeTerrainCastAnimator struct {
-    NoCastAnimator
-}
-
-func (*changeTerrainCastAnimator) DoCastChangeTerrain(tileX int, tileY int, apply func()) {
-    apply()
-}
-
 func TestCastChangeTerrain(test *testing.T) {
     for _, scenario := range []struct {
         name string
@@ -1231,7 +1220,6 @@ func TestCastChangeTerrain(test *testing.T) {
         {"hill to grass", terrain.TileHills1, terrain.Grass, &NoCastAnimator{}},
         {"swamp to grass", terrain.TileSwamp1, terrain.Grass, &NoCastAnimator{}},
         {"grass to forest", terrain.TileGrasslands1, terrain.Forest, &NoCastAnimator{}},
-        {"grass to forest with animation callback", terrain.TileGrasslands1, terrain.Forest, &changeTerrainCastAnimator{}},
         {"mountain to hill", terrain.TileMountain1, terrain.Hill, &NoCastAnimator{}},
         {"volcano to mountain", terrain.TileVolcano, terrain.Mountain, &NoCastAnimator{}},
     } {

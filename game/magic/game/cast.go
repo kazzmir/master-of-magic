@@ -63,7 +63,6 @@ type CastAnimator interface {
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
     DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
-    DoCastChangeTerrain(tileX int, tileY int, apply func())
     DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func())
     DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
@@ -780,9 +779,12 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 }
 
                 // make sure the terrain is changed even if the animator doesn't do anything
-                defer apply()
+                defer func() {
+                    apply()
+                    model.RefreshUI()
+                }()
 
-                animator.DoCastChangeTerrain(tileX, tileY, apply)
+                doCastChangeTerrain(animator, tileX, tileY, apply)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeChangeTerrain, SelectedFunc: selected})
@@ -2471,16 +2473,25 @@ func (game *Game) doCastOnMap(yield coroutine.YieldFunc, tileX int, tileY int, a
 
 func doCastEnchantRoad(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     update := func (x int, y int, frame int) {}
-
     animator.DoCastOnMap(tileX, tileY, 46, 86, update)
 }
 
 func (game *Game) doCastEarthLore(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player, soundIndex int) {
     update := func (x int, y int, frame int) {}
-
     game.doCastOnMap(yield, tileX, tileY, 45, soundIndex, update)
 }
 
+func doCastChangeTerrain(animator CastAnimator, tileX int, tileY int, apply func()) {
+    update := func (x int, y int, frame int) {
+        if frame == 7 {
+            apply()
+        }
+    }
+
+    animator.DoCastOnMap(tileX, tileY, 8, 28, update)
+}
+
+/*
 func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tileY int, apply func()) {
     update := func (x int, y int, frame int) {
         if frame == 7 {
@@ -2491,6 +2502,7 @@ func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tile
     game.doCastOnMap(yield, tileX, tileY, 8, 28, update)
     game.RefreshUI()
 }
+*/
 
 func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     var run sync.Once
