@@ -1086,13 +1086,24 @@ func (unit *ArmyUnit) GetCounterAttackToHit(defender *ArmyUnit) int {
     return max(10, base - reduction)
 }
 
-// FIXME: needs a type passed in (melee, ranged, etc)
+func (model *CombatModel) hasPrayer(team Team) bool {
+    return model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, team) ||
+        model.IsEnchantmentActive(data.CombatEnchantmentPrayer, team)
+}
+
 func (unit *ArmyUnit) GetToHitMelee(defender *ArmyUnit) int {
+    return unit.getAttackToHit(defender, true)
+}
+
+func (unit *ArmyUnit) getAttackToHit(defender *ArmyUnit, melee bool) int {
     modifier := 0
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.hasPrayer(unit.Team) {
         modifier += 10
+    }
+    // Only enemy melee attacks (including counters) take Prayer's accuracy penalty.
+    if melee && unit.Team != defender.Team && unit.Model.hasPrayer(defender.Team) {
+        modifier -= 10
     }
 
     if unit.HasCurse(data.UnitCurseVertigo) {
@@ -1203,9 +1214,10 @@ func (unit *ArmyUnit) GetResistance() int {
         modifier -= 2
     }
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) {
         modifier += 3
+    } else if unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+        modifier++
     }
 
     if unit.Unit.GetRace() == data.RaceFantastic && unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
@@ -1963,7 +1975,7 @@ func (unit *ArmyUnit) SetRangedAttacks(attacks int) {
 }
 
 func (unit *ArmyUnit) getRangedToHit(defender *ArmyUnit, tileDistance int) int {
-    toHit := unit.GetToHitMelee(defender)
+    toHit := unit.getAttackToHit(defender, false)
 
     // FIXME: if the unit has Holy Weapon and this is a magic ranged attack then the +10% to-hit should not apply
 
@@ -2047,8 +2059,7 @@ func (unit *ArmyUnit) CauseFear() int {
 func (unit *ArmyUnit) ToDefend(modifiers DamageModifiers) int {
     modifier := 0
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentHighPrayer, unit.Team) ||
-       unit.Model.IsEnchantmentActive(data.CombatEnchantmentPrayer, unit.Team) {
+    if unit.Model.hasPrayer(unit.Team) {
         modifier += 10
     }
 
@@ -3574,7 +3585,7 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             lost := 0
             // one breath attack per figure
             for range attacker.Figures() {
-                attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage := ComputeRoll(strength, attacker.getAttackToHit(defender, false))
                 attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreDamage, moreLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageFire, attacker.GetDamageSource(), DamageModifiers{Magic: data.ChaosMagic})
                 fireDamage += moreDamage
@@ -3596,7 +3607,7 @@ func (model *CombatModel) doBreathAttack(attacker *ArmyUnit, defender *ArmyUnit)
             lightningDamage := 0
             lost := 0
             for range attacker.Figures() {
-                attackerDamage := ComputeRoll(strength, attacker.GetToHitMelee(defender))
+                attackerDamage := ComputeRoll(strength, attacker.getAttackToHit(defender, false))
                 attackerDamage = model.applyBlur(attacker, defender, attackerDamage, ComputeRoll)
                 moreLightningDamage, mostLost := ApplyDamage(defender, []int{attackerDamage}, units.DamageRangedMagical, attacker.GetDamageSource(), DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
                 lightningDamage += moreLightningDamage
@@ -3678,7 +3689,7 @@ func (model *CombatModel) doThrowAttack(attacker *ArmyUnit, defender *ArmyUnit) 
         strength := int(attacker.GetAbilityValue(data.AbilityThrown))
         var rolls []int
         for range attacker.Figures() {
-            if rand.N(100) < attacker.GetToHitMelee(defender) {
+            if rand.N(100) < attacker.getAttackToHit(defender, false) {
                 rolls = append(rolls, model.applyBlur(attacker, defender, strength, ComputeRoll))
             }
         }

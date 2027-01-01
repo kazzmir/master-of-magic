@@ -804,6 +804,60 @@ func TestWarpReality(test *testing.T) {
     }
 }
 
+func TestPrayerEnchantments(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        enchantments []data.CombatEnchantment
+        resistance, strengthAndDefense int
+    }{
+        {"Prayer", []data.CombatEnchantment{data.CombatEnchantmentPrayer}, 1, 0},
+        {"High Prayer", []data.CombatEnchantment{data.CombatEnchantmentHighPrayer}, 3, 2},
+        {"both", []data.CombatEnchantment{data.CombatEnchantmentPrayer, data.CombatEnchantmentHighPrayer}, 3, 2},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            makeUnit := func(team Team) *ArmyUnit {
+                unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+                return &ArmyUnit{Unit: unit, Team: team, Model: model}
+            }
+            attacker := makeUnit(TeamAttacker)
+            defender := makeUnit(TeamDefender)
+            baseResistance := defender.GetResistance()
+            baseDefense := defender.GetDefense()
+            baseStrength := defender.GetMeleeAttackPower()
+            baseBlock := defender.ToDefend(DamageModifiers{})
+            friendToHit := defender.GetToHitMelee(attacker)
+            enemyToHit := attacker.GetToHitMelee(defender)
+            enemyResistance := attacker.GetResistance()
+
+            for _, enchantment := range scenario.enchantments {
+                model.DefendingArmy.AddEnchantment(enchantment)
+            }
+
+            for _, check := range []struct {
+                stat string
+                got, want int
+            }{
+                {"friendly Resistance", defender.GetResistance(), baseResistance + scenario.resistance},
+                {"friendly Defense", defender.GetDefense(), baseDefense + scenario.strengthAndDefense},
+                {"friendly melee strength", defender.GetMeleeAttackPower(), baseStrength + scenario.strengthAndDefense},
+                {"friendly To Block", defender.ToDefend(DamageModifiers{}), baseBlock + 10},
+                {"friendly melee To Hit", defender.GetToHitMelee(attacker), friendToHit + 10},
+                {"friendly ranged To Hit", defender.getRangedToHit(attacker, 1), friendToHit + 10},
+                {"enemy Resistance", attacker.GetResistance(), enemyResistance},
+                {"enemy melee To Hit", attacker.GetToHitMelee(defender), enemyToHit - 10},
+                {"enemy counterattack To Hit", attacker.GetCounterAttackToHit(defender), enemyToHit - 10},
+                {"enemy ranged To Hit", attacker.getRangedToHit(defender, 1), enemyToHit},
+                {"enemy non-melee special attack To Hit", attacker.getAttackToHit(defender, false), enemyToHit},
+            } {
+                if check.got != check.want {
+                    test.Errorf("%s = %d, want %d", check.stat, check.got, check.want)
+                }
+            }
+        })
+    }
+}
+
 func TestRangedAttack(test *testing.T){
     defendingArmy := &Army{
         Player: playerlib.MakePlayer(setup.WizardCustom{}, false, 1, 1, map[herolib.HeroType]string{}, &playerlib.NoGlobalEnchantments{}),
