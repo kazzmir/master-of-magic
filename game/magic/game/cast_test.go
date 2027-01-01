@@ -1001,6 +1001,16 @@ func TestCastEarthquake(test *testing.T) {
 }
 
 func TestCastIceStorm(test *testing.T) {
+    testCastStorm(test, spellbook.Spell{Name: "Ice Storm", Magic: data.NatureMagic})
+}
+
+func TestCastFireStorm(test *testing.T) {
+    testCastStorm(test, spellbook.Spell{Name: "Fire Storm", Magic: data.ChaosMagic})
+}
+
+func testCastStorm(test *testing.T, spell spellbook.Spell) {
+    test.Helper()
+
     model := MakeGameModel(
         terrain.MakeFakeTerrainData(),
         setup.NewGameSettings{LandSize: -1},
@@ -1032,7 +1042,7 @@ func TestCastIceStorm(test *testing.T) {
     untargeted := addWoundedUnit(data.PlaneMyrror)
 
     var eventGroup EventGroup
-    model.doCastSpell(caster, spellbook.Spell{Name: "Ice Storm", Magic: data.NatureMagic}, &eventGroup)
+    model.doCastSpell(caster, spell, &eventGroup)
 
     for _, event := range eventGroup.Events {
         target, ok := event.(*GameEventSelectLocationForSpell)
@@ -1040,21 +1050,21 @@ func TestCastIceStorm(test *testing.T) {
             continue
         }
 
-        // A single hit kills each wounded unit, but all six attack rolls can miss.
+        // A single hit kills each wounded unit, but all attack rolls can miss.
         const attempts = 32
         animator := &NoCastAnimator{}
         for range attempts {
             target.SelectedFunc(animator, model, x, y)
             if enemy.FindStackByUnit(first) == nil && enemy.FindStackByUnit(second) == nil {
                 if enemy.FindStackByUnit(untargeted) == nil || untargeted.GetHealth() != 1 {
-                    test.Error("Ice Storm damaged an untargeted unit on Myrror")
+                    test.Errorf("%s damaged an untargeted unit on Myrror", spell.Name)
                 }
                 return
             }
         }
-        test.Fatalf("Ice Storm did not remove both wounded units in the targeted stack after %d attempts", attempts)
+        test.Fatalf("%s did not remove both wounded units in the targeted stack after %d attempts", spell.Name, attempts)
     }
-    test.Fatal("Ice Storm did not request an enemy unit target")
+    test.Fatalf("%s did not request an enemy unit target", spell.Name)
 }
 
 /* TODO: need tests for these spells
@@ -1062,7 +1072,6 @@ func TestCastIceStorm(test *testing.T) {
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Fire Storm"
 "Disjunction", "Disjunction True"
 "Create Artifact", "Enchant Item"
 "Earth Lore"
