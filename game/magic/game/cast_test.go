@@ -1594,13 +1594,65 @@ func TestCastCruelUnminding(test *testing.T) {
     test.Fatal("Cruel Unminding did not request a wizard target")
 }
 
+func TestCastDrainPower(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    for _, scenario := range []struct {
+        name string
+        mana, minDrain, maxDrain int
+    }{
+        {"normal drain", 200, 50, 150},
+        {"capped by available mana", 25, 25, 25},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            const casterMana = 200
+            caster.Mana = casterMana
+            enemy.Mana = scenario.mana
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Drain Power", Magic: data.DeathMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectTargetWizard)
+                if !ok || target.Player != caster || target.Selected == nil {
+                    continue
+                }
+
+                if ok, _ := target.Selected(enemy); !ok {
+                    test.Fatal("Drain Power rejected an eligible enemy wizard")
+                }
+                if lost := scenario.mana - enemy.Mana; lost < scenario.minDrain || lost > scenario.maxDrain {
+                    test.Errorf("enemy lost %d mana after Drain Power, want %d–%d", lost, scenario.minDrain, scenario.maxDrain)
+                }
+                if caster.Mana != casterMana {
+                    test.Errorf("caster's mana after resolving Drain Power = %d, want %d", caster.Mana, casterMana)
+                }
+                return
+            }
+            test.Fatal("Drain Power did not request a wizard target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Drain Power"
 "Spell Blast"
 "Enchant Road"
 "Wall of Stone"
