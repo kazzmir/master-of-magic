@@ -3218,6 +3218,26 @@ func TestRemoteRaiseDead(test *testing.T) {
     }
 }
 
+func TestDispelInvisibilityUsesSpellCost(test *testing.T) {
+    for _, name := range []string{"Invisiblity", "Invisibility"} {
+        test.Run(name, func(test *testing.T) {
+            // A deliberately high cost makes a strength-1 dispel's chance round down to zero.
+            // If the name lookup fails, the zero target cost would make it guaranteed instead.
+            allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: name, Magic: data.SorceryMagic, CastCost: 350}})
+            owner := makeTestCombatPlayer(false)
+            army := &Army{Player: owner}
+            unit := army.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+            unit.AddEnchantment(data.UnitEnchantmentInvisibility)
+
+            model := &CombatModel{DefendingArmy: army, AttackingArmy: &Army{}}
+            model.DoDisenchantUnit(allSpells, unit, owner, 1)
+            if !unit.HasEnchantment(data.UnitEnchantmentInvisibility) {
+                test.Errorf("a strength-1 dispel removed %s despite its high casting cost", name)
+            }
+        })
+    }
+}
+
 func TestDispelWeb(test *testing.T) {
     // A zero-cost Web guarantees that a positive-strength dispel succeeds.
     allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: "Web", Magic: data.NatureMagic}})

@@ -3127,6 +3127,10 @@ func (model *CombatModel) DoDisenchantUnit(allSpells spellbook.Spells, unit *Arm
 
     for _, enchantment := range choices {
         spell := allSpells.FindByName(enchantment.SpellName())
+        if spell.Invalid() && enchantment == data.UnitEnchantmentInvisibility {
+            // The original spelldat.lbx misspells Invisibility.
+            spell = allSpells.FindByName("Invisiblity")
+        }
         cost := spell.Cost(false)
         // spell lock has a unique cost for the purposes of dispelling
         if enchantment == data.UnitEnchantmentSpellLock {
