@@ -1930,11 +1930,78 @@ func TestCastMoveFortress(test *testing.T) {
     test.Fatal("Move Fortress did not request a friendly city target")
 }
 
+func TestCastWordOfRecall(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        planarSeal bool
+    }{
+        {"recalls across planes", false},
+        {"blocked by Planar Seal", true},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+
+            const x, y = 0, 0
+            const cityX, cityY = 1, 0
+            arcanus := model.GetMap(data.PlaneArcanus)
+            myrror := model.GetMap(data.PlaneMyrror)
+            arcanus.Map = terrain.MakeMap(1, 2)
+            myrror.Map = terrain.MakeMap(1, 2)
+            arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(arcanus.Plane)
+            myrror.Map.Terrain[cityX][cityY] = terrain.TileGrasslands1.Index(myrror.Plane)
+
+            caster := model.AddPlayer(setup.WizardCustom{}, true)
+            city := citylib.MakeCity("summoning city", cityX, cityY, data.RaceBarbarian, nil, myrror, model, caster)
+            city.Plane = myrror.Plane
+            city.AddBuilding(buildinglib.BuildingSummoningCircle)
+            caster.AddCity(city)
+            unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, arcanus.Plane, caster.Wizard.Banner, caster.MakeExperienceInfo(), caster.MakeUnitEnchantmentProvider())
+            caster.AddUnit(unit)
+
+            want := city.GetPlanePoint()
+            if scenario.planarSeal {
+                caster.AddEnchantment(data.EnchantmentPlanarSeal)
+                want = unit.GetPlanePoint()
+            }
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Word of Recall", Magic: data.SorceryMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeFriendlyUnit {
+                    continue
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+                if got := unit.GetPlanePoint(); got != want {
+                    test.Errorf("unit location after Word of Recall = %+v, want %+v", got, want)
+                }
+                if stack := caster.FindStack(want.X, want.Y, want.Plane); stack == nil || !stack.ContainsUnit(unit) {
+                    test.Error("unit was not in the stack at its expected location after Word of Recall")
+                }
+                return
+            }
+            test.Fatal("Word of Recall did not request a friendly unit target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Word of Recall"
 */
