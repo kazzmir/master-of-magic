@@ -736,6 +736,9 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
         case "Earth Lore":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
                 animator.DoCastEarthLore(tileX, tileY, player, spell.Sound)
+
+                player.LiftFogSquare(tileX, tileY, 5, model.Plane)
+                model.discoverWizards()
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: selected})
@@ -2415,9 +2418,6 @@ func (game *Game) doCastEarthLore(yield coroutine.YieldFunc, tileX int, tileY in
     update := func (x int, y int, frame int) {}
 
     game.doCastOnMap(yield, tileX, tileY, 45, soundIndex, update)
-
-    player.LiftFogSquare(tileX, tileY, 5, game.Model.Plane)
-    game.discoverWizards(yield)
 }
 
 func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tileY int) {
