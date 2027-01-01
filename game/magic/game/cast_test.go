@@ -1830,13 +1830,60 @@ func TestCastWallOfStone(test *testing.T) {
     }
 }
 
+func TestCastSummoningCircle(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    const x, y = 0, 0
+    addCity := func(name string, plane data.Plane) *citylib.City {
+        cityMap := model.GetMap(plane)
+        cityMap.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+        city := citylib.MakeCity(name, x, y, data.RaceBarbarian, nil, cityMap, model, caster)
+        city.Plane = plane
+        return caster.AddCity(city)
+    }
+    oldCity := addCity("old summoning city", data.PlaneMyrror)
+    oldCity.AddBuilding(buildinglib.BuildingSummoningCircle)
+    newCity := addCity("new summoning city", data.PlaneArcanus)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Summoning Circle", Magic: data.ArcaneMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeFriendlyCity {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        if !newCity.HasSummoningCircle() {
+            test.Error("Summoning Circle was not added to the selected city")
+        }
+        if oldCity.HasSummoningCircle() {
+            test.Error("Summoning Circle was not removed from the original city")
+        }
+        return
+    }
+    test.Fatal("Summoning Circle did not request a friendly city target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Summoning Circle"
 "Move Fortress"
 "Word of Recall"
 */
