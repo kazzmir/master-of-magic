@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
     "image"
+    "slices"
 
     "github.com/kazzmir/master-of-magic/game/magic/artifact"
     "github.com/kazzmir/master-of-magic/game/magic/camera"
@@ -1723,8 +1724,8 @@ func TestCastWarpNode(test *testing.T) {
 
 func TestCastDisenchantArea(test *testing.T) {
     for _, spell := range []spellbook.Spell{
-        {Name: "Disenchant Area", Magic: data.ArcaneMagic, CastCost: 50},
-        {Name: "Disenchant True", Magic: data.SorceryMagic, CastCost: 50},
+        {Name: "Disenchant Area", Magic: data.ArcaneMagic, CastCost: 10},
+        {Name: "Disenchant True", Magic: data.SorceryMagic, CastCost: 10},
     } {
         test.Run(spell.Name, func(test *testing.T) {
             // Zero-cost enchantments make dispelling guaranteed instead of depending on a roll.
@@ -1754,9 +1755,11 @@ func TestCastDisenchantArea(test *testing.T) {
             city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
             city.AddEnchantment(data.CityEnchantmentProsperity, enemy.Wizard.Banner)
             city.AddEnchantment(data.CityEnchantmentFamine, caster.Wizard.Banner)
+            city.AddEnchantment(data.CityEnchantmentFamine, enemy.Wizard.Banner)
             enemy.AddCity(city)
             unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, arcanus.Plane, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())
             unit.AddEnchantment(data.UnitEnchantmentBless)
+            unit.AddEnchantment(data.UnitEnchantmentChaosChannelsDemonWings)
             enemy.AddUnit(unit)
 
             var eventGroup EventGroup
@@ -1775,6 +1778,12 @@ func TestCastDisenchantArea(test *testing.T) {
                 if unit.HasEnchantment(data.UnitEnchantmentBless) {
                     test.Error("enemy unit's Bless enchantment was not dispelled")
                 }
+                if !unit.HasEnchantment(data.UnitEnchantmentChaosChannelsDemonWings) {
+                    test.Error("Chaos Channels was dispelled")
+                }
+                if city.Enchantments.Contains(citylib.Enchantment{Enchantment: data.CityEnchantmentFamine, Owner: enemy.GetBanner()}) {
+                    test.Error("the enemy's Famine enchantment was not dispelled")
+                }
                 if !city.HasEnchantment(data.CityEnchantmentFamine) {
                     test.Error("the caster's Famine enchantment was dispelled")
                 }
@@ -1782,6 +1791,62 @@ func TestCastDisenchantArea(test *testing.T) {
             }
             test.Fatalf("%s did not request a disenchant target", spell.Name)
         })
+    }
+}
+
+func TestDisenchantTileRolls(test *testing.T) {
+    allSpells := spellbook.SpellsFromArray([]spellbook.Spell{
+        {Name: "Spell Lock", Magic: data.SorceryMagic, CastCost: 100, Eligibility: spellbook.EligibilityOverlandOnly},
+        {Name: "Invisiblity", Magic: data.SorceryMagic, CastCost: 15, Eligibility: spellbook.EligibilityBoth},
+        {Name: "Warp Node", Magic: data.DeathMagic, CastCost: 75, Eligibility: spellbook.EligibilityOverlandOnly},
+    })
+    settings := setup.NewGameSettings{LandSize: -1}
+    model := MakeGameModel(terrain.MakeFakeTerrainData(), settings, nil, data.PlaneArcanus, make(chan GameEvent, 10), nil, allSpells, nil, nil, nil)
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+    const x, y = 0, 0
+    world := model.CurrentMap()
+    node := world.CreateNode(x, y, maplib.MagicNodeNature, world.Plane, settings.Magic, settings.Difficulty)
+    node.Warped = true
+    node.WarpedOwner = enemy
+    unit := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, world.Plane, enemy.GetBanner(), enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider())
+    unit.AddEnchantment(data.UnitEnchantmentSpellLock)
+    unit.AddEnchantment(data.UnitEnchantmentInvisibility)
+    enemy.AddUnit(unit)
+
+    cast := func(sample int, want ...int) {
+        test.Helper()
+        var chances []int
+        model.disenchantTile(caster, x, y, 50, func(chance int) bool {
+            chances = append(chances, chance)
+            return sample < chance
+        })
+        if !slices.Equal(chances, want) {
+            test.Errorf("dispel chances out of 250 = %v, want %v", chances, want)
+        }
+    }
+
+    cast(100, 62, 100) // Spell Lock uses a cost of 150; Warp Node uses 75.
+    if !unit.HasEnchantment(data.UnitEnchantmentSpellLock) || !unit.HasEnchantment(data.UnitEnchantmentInvisibility) || !node.Warped {
+        test.Error("a failed dispel changed the unit or node")
+    }
+    cast(0, 62, 100)
+    if unit.HasEnchantment(data.UnitEnchantmentSpellLock) || !unit.HasEnchantment(data.UnitEnchantmentInvisibility) {
+        test.Error("dispel should remove only Spell Lock on the first success")
+    }
+    if node.Warped || node.WarpedOwner != nil {
+        test.Error("successful dispel did not clear Warp Node and its caster")
+    }
+
+    node.Warped = true
+    node.WarpedOwner = caster
+    cast(100, 100) // Invisibility uses the legacy name and its 75-mana overland cost.
+    if !unit.HasEnchantment(data.UnitEnchantmentInvisibility) {
+        test.Error("a failed roll dispelled Invisibility")
+    }
+    cast(0, 100)
+    if unit.HasEnchantment(data.UnitEnchantmentInvisibility) || !node.Warped {
+        test.Error("dispel should remove Invisibility but preserve the caster's own Warp Node")
     }
 }
 

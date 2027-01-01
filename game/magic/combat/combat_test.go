@@ -3566,6 +3566,38 @@ func TestDispelInvisibilityUsesSpellCost(test *testing.T) {
     }
 }
 
+func TestDispelPreservesChaosChannels(test *testing.T) {
+    // Zero-cost spells would always be removed if submitted to a dispel roll.
+    allSpells := spellbook.SpellsFromArray([]spellbook.Spell{
+        {Name: "Chaos Channels", Magic: data.ChaosMagic},
+        {Name: "Bless", Magic: data.LifeMagic},
+    })
+    defender := &Army{Player: makeTestCombatPlayer(false)}
+    attacker := &Army{Player: makeTestCombatPlayer(false)}
+    model := &CombatModel{DefendingArmy: defender, AttackingArmy: attacker}
+    for _, mutation := range []data.UnitEnchantment{
+        data.UnitEnchantmentChaosChannelsDemonSkin,
+        data.UnitEnchantmentChaosChannelsDemonWings,
+        data.UnitEnchantmentChaosChannelsFireBreath,
+    } {
+        unit := defender.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+        unit.Unit.AddEnchantment(mutation)
+        unit.AddEnchantment(data.UnitEnchantmentBless)
+        model.DoDisenchantUnit(allSpells, unit, defender.Player, 50)
+        if !unit.HasEnchantment(mutation) || unit.HasEnchantment(data.UnitEnchantmentBless) {
+            test.Errorf("targeted combat dispel should remove Bless and preserve %v", mutation)
+        }
+
+        unit.Unit.RemoveEnchantment(mutation)
+        unit.AddEnchantment(mutation)
+        unit.AddEnchantment(data.UnitEnchantmentBless)
+        model.DoDisenchantArea(allSpells, attacker.Player, 50)
+        if !unit.HasEnchantment(mutation) || unit.HasEnchantment(data.UnitEnchantmentBless) {
+            test.Errorf("combat area dispel should remove Bless and preserve %v", mutation)
+        }
+    }
+}
+
 func TestDispelWeb(test *testing.T) {
     // A zero-cost Web guarantees that a positive-strength dispel succeeds.
     allSpells := spellbook.SpellsFromArray([]spellbook.Spell{{Name: "Web", Magic: data.NatureMagic}})

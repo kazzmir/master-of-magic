@@ -3132,34 +3132,8 @@ func (model *CombatModel) DoDisenchantArea(allSpells spellbook.Spells, caster Ar
 
 // only removes enchantments (not curses)
 func (model *CombatModel) DoDisenchantUnit(allSpells spellbook.Spells, unit *ArmyUnit, owner ArmyPlayer, disenchantStrength int) {
-    var removedEnchantments []data.UnitEnchantment
-
     choices := append(unit.Unit.GetEnchantments(), unit.Enchantments...)
-
-    // if the unit has spell lock then only that spell can be dispelled. once it is dispelled then the
-    // other choices become valid targets
-    if unit.HasEnchantment(data.UnitEnchantmentSpellLock) {
-        choices = []data.UnitEnchantment{data.UnitEnchantmentSpellLock}
-    }
-
-    for _, enchantment := range choices {
-        spell := allSpells.FindByName(enchantment.SpellName())
-        if spell.Invalid() && enchantment == data.UnitEnchantmentInvisibility {
-            // The original spelldat.lbx misspells Invisibility.
-            spell = allSpells.FindByName("Invisiblity")
-        }
-        cost := spell.Cost(false)
-        // spell lock has a unique cost for the purposes of dispelling
-        if enchantment == data.UnitEnchantmentSpellLock {
-            cost = 150
-        }
-        dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, owner.GetWizard())
-        if spellbook.RollDispelChance(dispellChance) {
-            removedEnchantments = append(removedEnchantments, enchantment)
-        }
-    }
-
-    for _, enchantment := range removedEnchantments {
+    for _, enchantment := range spellbook.DispelUnitEnchantments(allSpells, choices, disenchantStrength, owner.GetWizard(), false, spellbook.RollDispelChance) {
         unit.RemoveEnchantment(enchantment)
         model.RemoteRemoveEnchantment(unit, enchantment)
     }

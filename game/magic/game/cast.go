@@ -30,6 +30,7 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/mirror"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
+    "github.com/kazzmir/master-of-magic/game/magic/setup"
     "github.com/kazzmir/master-of-magic/game/magic/inputmanager"
     "github.com/kazzmir/master-of-magic/game/magic/util"
     "github.com/kazzmir/master-of-magic/game/magic/unitview"
@@ -1696,6 +1697,10 @@ func doDisenchantArea(animator CastAnimator, player *playerlib.Player, spell spe
         disenchantStrength *= 2
     }
 
+    model.disenchantTile(player, tileX, tileY, disenchantStrength, spellbook.RollDispelChance)
+}
+
+func (model *GameModel) disenchantTile(player *playerlib.Player, tileX, tileY, disenchantStrength int, roll func(int) bool) {
     allSpells := model.allSpells
 
     city, _ := model.FindCity(tileX, tileY, model.Plane)
@@ -1703,10 +1708,10 @@ func doDisenchantArea(animator CastAnimator, player *playerlib.Player, spell spe
         for _, enchantment := range city.Enchantments.Values() {
             if enchantment.Owner != player.GetBanner() {
                 spell := allSpells.FindByName(enchantment.Enchantment.SpellName())
-                cost := spell.Cost(true)
-                dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, &model.GetPlayerByBanner(enchantment.Owner).Wizard)
-                if spellbook.RollDispelChance(dispellChance) {
-                    city.RemoveEnchantments(enchantment.Enchantment)
+                wizard := model.dispelTargetWizard(enchantment.Owner)
+                chance := spellbook.ComputeDispelChance(disenchantStrength, spell.Cost(true), spell.Magic, wizard)
+                if roll(chance) {
+                    city.CancelEnchantment(enchantment.Enchantment, enchantment.Owner)
                 }
             }
         }
@@ -1715,33 +1720,33 @@ func doDisenchantArea(animator CastAnimator, player *playerlib.Player, spell spe
     stack, owner := model.FindStack(tileX, tileY, model.Plane)
     if stack != nil && owner != player {
         for _, unit := range stack.Units() {
-            var toRemove []data.UnitEnchantment
-            for _, enchantment := range unit.GetEnchantments() {
-                spell := allSpells.FindByName(enchantment.SpellName())
-                cost := spell.Cost(true)
-                dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, spell.Magic, &owner.Wizard)
-                if rand.N(100) < dispellChance {
-                    toRemove = append(toRemove, enchantment)
-                }
-            }
-
-            for _, enchantment := range toRemove {
+            for _, enchantment := range spellbook.DispelUnitEnchantments(allSpells, unit.GetEnchantments(), disenchantStrength, &owner.Wizard, true, roll) {
                 unit.RemoveEnchantment(enchantment)
             }
         }
     }
 
-    mapUse := model.GetMap(model.Plane)
-    magicNode := mapUse.GetMagicNode(tileX, tileY)
+    magicNode := model.GetMap(model.Plane).GetMagicNode(tileX, tileY)
     if magicNode != nil && magicNode.Warped && magicNode.WarpedOwner != player {
+        // Imported games can have warped nodes without a recorded caster.
+        wizard := &setup.WizardCustom{}
+        if magicNode.WarpedOwner != nil {
+            wizard = model.dispelTargetWizard(magicNode.WarpedOwner.GetBanner())
+        }
         warpNode := allSpells.FindByName("Warp Node")
-        cost := warpNode.Cost(true)
-        dispellChance := spellbook.ComputeDispelChance(disenchantStrength, cost, warpNode.Magic, &model.GetPlayerByBanner(magicNode.WarpedOwner.GetBanner()).Wizard)
-
-        if rand.N(100) < dispellChance {
+        chance := spellbook.ComputeDispelChance(disenchantStrength, warpNode.Cost(true), warpNode.Magic, wizard)
+        if roll(chance) {
             magicNode.Warped = false
+            magicNode.WarpedOwner = nil
         }
     }
+}
+
+func (model *GameModel) dispelTargetWizard(banner data.BannerType) *setup.WizardCustom {
+    if owner := model.GetPlayerByBanner(banner); owner != nil {
+        return &owner.Wizard
+    }
+    return &setup.WizardCustom{}
 }
 
 func (model *GameModel) doCastOnUnit(player *playerlib.Player, spell spellbook.Spell, animationIndex int, before UnitEnchantmentCallback, after UnitEnchantmentCallback, eventGroup *EventGroup) {
