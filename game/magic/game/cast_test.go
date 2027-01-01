@@ -1384,6 +1384,64 @@ func TestCastRaiseVolcano(test *testing.T) {
     }
 }
 
+func TestCastCorruption(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        warded bool
+    }{
+        {"unprotected city", false},
+        {"city with Chaos Ward", true},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+            enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+            const x, y = 0, 0
+            for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+                model.GetMap(plane).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(plane)
+            }
+            arcanus := model.CurrentMap()
+            city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
+            if scenario.warded {
+                city.AddEnchantment(data.CityEnchantmentChaosWard, enemy.Wizard.Banner)
+            }
+            enemy.AddCity(city)
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Corruption", Magic: data.ChaosMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeLand {
+                    continue
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+                if got, want := arcanus.HasCorruption(x, y), !scenario.warded; got != want {
+                    test.Errorf("target tile corrupted = %t, want %t", got, want)
+                }
+                if model.GetMap(data.PlaneMyrror).HasCorruption(x, y) {
+                    test.Error("Corruption affected the tile on the other plane")
+                }
+                return
+            }
+            test.Fatal("Corruption did not request a land target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
@@ -1394,7 +1452,6 @@ func TestCastRaiseVolcano(test *testing.T) {
 "Drain Power"
 "Spell Blast"
 "Enchant Road"
-"Corruption"
 "Warp Node"
 "Disenchant Area"
 "Disenchant True"
