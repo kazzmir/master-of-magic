@@ -1352,6 +1352,68 @@ func TestCastTransmute(test *testing.T) {
     }
 }
 
+type raiseVolcanoCastAnimator struct {
+    NoCastAnimator
+}
+
+func (*raiseVolcanoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
+    apply()
+}
+
+func TestCastRaiseVolcano(test *testing.T) {
+    for _, mode := range []struct {
+        name string
+        animator CastAnimator
+    }{
+        {"no animation", &NoCastAnimator{}},
+        {"animation callback", &raiseVolcanoCastAnimator{}},
+    } {
+        test.Run(mode.name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+            const x, y = 0, 0
+            arcanus := model.CurrentMap()
+            arcanus.Map.Terrain[x][y] = terrain.TileMountain1.Index(arcanus.Plane)
+            arcanus.SetBonus(x, y, data.BonusGoldOre)
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Raise Volcano", Magic: data.ChaosMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeRaiseVolcano {
+                    continue
+                }
+
+                target.SelectedFunc(mode.animator, model, x, y)
+                if got := arcanus.GetTile(x, y).Tile.TerrainType(); got != terrain.Volcano {
+                    test.Errorf("terrain after Raise Volcano = %v, want %v", got, terrain.Volcano)
+                }
+                if got := arcanus.GetBonusTile(x, y); got != data.BonusNone {
+                    test.Errorf("bonus after Raise Volcano = %v, want none", got)
+                }
+                if got := len(arcanus.GetCastedVolcanoes(caster)); got != 1 {
+                    test.Errorf("caster owns %d volcanoes after Raise Volcano, want 1", got)
+                }
+                return
+            }
+            test.Fatal("Raise Volcano did not request a volcano target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
@@ -1360,7 +1422,6 @@ func TestCastTransmute(test *testing.T) {
 "Create Artifact", "Enchant Item"
 "Cruel Unminding"
 "Drain Power"
-"Raise Volcano"
 "Spell Blast"
 "Enchant Road"
 "Corruption"

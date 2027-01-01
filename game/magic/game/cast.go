@@ -829,8 +829,10 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     }
                 }
 
-                defer apply()
-                defer postApply()
+                defer func() {
+                    apply()
+                    postApply()
+                }()
 
                 animator.DoCastRaiseVolcano(tileX, tileY, player, apply)
             }
