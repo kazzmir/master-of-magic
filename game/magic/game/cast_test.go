@@ -5,6 +5,7 @@ import (
 
     "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/data"
+    "github.com/kazzmir/master-of-magic/game/magic/maplib"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
 	"github.com/kazzmir/master-of-magic/game/magic/setup"
 	"github.com/kazzmir/master-of-magic/game/magic/terrain"
@@ -1439,6 +1440,53 @@ func TestCastCorruption(test *testing.T) {
     }
 }
 
+func TestCastWarpNode(test *testing.T) {
+    settings := setup.NewGameSettings{LandSize: -1, Magic: data.MagicSettingNormal, Difficulty: data.DifficultyAverage}
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        settings,
+        nil, // game settings
+        data.PlaneMyrror,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    node := model.CurrentMap().CreateNode(x, y, maplib.MagicNodeNature, model.Plane, settings.Magic, settings.Difficulty)
+    if !node.Meld(enemy, units.MagicSpirit) {
+        test.Fatal("could not meld the test node to the enemy wizard")
+    }
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Warp Node", Magic: data.DeathMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyMeldedNode {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        if !node.Warped || node.WarpedOwner != caster {
+            test.Error("Warp Node did not mark the node as warped by the caster")
+        }
+        if node.MeldingWizard != enemy {
+            test.Error("Warp Node changed the node's melding wizard")
+        }
+        if got := node.GetPower(1); got != -5 {
+            test.Errorf("warped node power = %v, want -5", got)
+        }
+        return
+    }
+    test.Fatal("Warp Node did not request an enemy melded node target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
@@ -1449,7 +1497,6 @@ func TestCastCorruption(test *testing.T) {
 "Drain Power"
 "Spell Blast"
 "Enchant Road"
-"Warp Node"
 "Disenchant Area"
 "Disenchant True"
 "Wall of Stone"
