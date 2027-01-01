@@ -1106,13 +1106,62 @@ func TestCastDisjunction(test *testing.T) {
     }
 }
 
+func TestCastEarthLore(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneMyrror,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    // Leave room on every side of the revealed square to check its boundary.
+    const size, x, y = 13, 6, 6
+    for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+        model.GetMap(plane).Map = terrain.MakeMap(size, size)
+    }
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Earth Lore", Magic: data.NatureMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeAny {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        for _, check := range []struct {
+            x, y int
+            plane data.Plane
+            want data.FogType
+        }{
+            {x, y, data.PlaneMyrror, data.FogTypeVisible},
+            {x + 5, y + 5, data.PlaneMyrror, data.FogTypeVisible},
+            {x + 6, y, data.PlaneMyrror, data.FogTypeUnexplored},
+            {x, y, data.PlaneArcanus, data.FogTypeUnexplored},
+        } {
+            if got := caster.GetFog(check.plane).GetFog(check.x, check.y); got != check.want {
+                test.Errorf("fog at (%d, %d) on %v after Earth Lore = %v, want %v", check.x, check.y, check.plane, got, check.want)
+            }
+        }
+        return
+    }
+    test.Fatal("Earth Lore did not request a map location")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Earth Lore"
 "Call the Void"
 "Change Terrain"
 "Cruel Unminding"
