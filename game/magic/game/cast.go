@@ -2589,16 +2589,18 @@ func (model *GameModel) doCastSpellBlast(player *playerlib.Player, eventGroup *E
     eventGroup.AddEvent(&event)
 }
 
+func cruelUnmindingReduction(skill int, roll func(int) int) int {
+    minReduction := max(skill / 100, 1)
+    maxReduction := max(skill / 10, 1)
+    return minReduction + roll(maxReduction - minReduction + 1)
+}
+
 func (model *GameModel) doCastCruelUnminding(player *playerlib.Player, spell spellbook.Spell, eventGroup *EventGroup) {
     onTargetSelectCallback := func(targetPlayer *playerlib.Player) (bool, string) {
         if targetPlayer.Defeated || targetPlayer.Banished {
             return false, ""
         }
-        targetSkill := targetPlayer.ComputeCastingSkill()
-        minReduction := max(targetSkill / 100, 1)
-        maxReduction := max(targetSkill / 10, 1)
-        reductionRandomSpread := max(maxReduction - minReduction, 1) // It should never be zero, or rand.N will crash
-        reduction := minReduction + rand.N(reductionRandomSpread)
+        reduction := cruelUnmindingReduction(targetPlayer.ComputeCastingSkill(), rand.N)
         actuallyReduced := targetPlayer.ReduceCastingSkill(reduction)
         return true, fmt.Sprintf("%s loses %d points of casting ability", targetPlayer.Wizard.Name, actuallyReduced)
     }

@@ -1741,6 +1741,22 @@ func TestCastDisenchantArea(test *testing.T) {
     }
 }
 
+func TestCruelUnmindingReductionBounds(test *testing.T) {
+    for _, check := range []struct {
+        skill, min, max int
+    }{
+        {5, 1, 1},
+        {100, 1, 10},
+        {250, 2, 25},
+    } {
+        low := cruelUnmindingReduction(check.skill, func(n int) int { return 0 })
+        high := cruelUnmindingReduction(check.skill, func(n int) int { return n - 1 })
+        if low != check.min || high != check.max {
+            test.Errorf("at %d casting skill, loss range = %d–%d, want %d–%d", check.skill, low, high, check.min, check.max)
+        }
+    }
+}
+
 func TestCastCruelUnminding(test *testing.T) {
     model := MakeGameModel(
         terrain.MakeFakeTerrainData(),
