@@ -64,7 +64,7 @@ type CastAnimator interface {
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
     DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
     DoCastChangeTerrain(tileX int, tileY int, apply func())
-    DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player)
+    DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func())
     DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
@@ -801,7 +801,38 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     model.ShowFizzleSpell(spell, player)
                     return
                 }
-                animator.DoCastRaiseVolcano(tileX, tileY, player)
+
+                var applyOnce sync.Once
+
+                apply := func() {
+                    applyOnce.Do(func() {
+                        mapObject := model.CurrentMap()
+                        mapObject.Map.SetTerrainAt(tileX, tileY, terrain.Grass, mapObject.Data, mapObject.Plane)
+                        mapObject.SetBonus(tileX, tileY, data.BonusNone)
+                    })
+                }
+
+                postApply := func() {
+                    mapObject := model.CurrentMap()
+                    mapObject.SetVolcano(tileX, tileY, player)
+
+                    // volcanoes may destroy buildings if cast in a city
+                    for _, player := range model.Players {
+                        city := player.FindCity(tileX, tileY, mapObject.Plane)
+                        if city != nil {
+                            for _, building := range city.Buildings.Values() {
+                                if rand.N(100) < 15 {
+                                    city.Buildings.Remove(building)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                defer apply()
+                defer postApply()
+
+                animator.DoCastRaiseVolcano(tileX, tileY, player, apply)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeRaiseVolcano, SelectedFunc: selected})
@@ -2483,31 +2514,14 @@ func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY i
     model.RefreshUI()
 }
 
-func (game *Game) doCastRaiseVolcano(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player) {
+func (game *Game) doCastRaiseVolcano(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player, apply func()) {
     update := func (x int, y int, frame int) {
         if frame == 8 {
-            mapObject := game.Model.CurrentMap()
-            mapObject.Map.SetTerrainAt(x, y, terrain.Grass, mapObject.Data, mapObject.Plane)
-            mapObject.SetBonus(tileX, tileY, data.BonusNone)
+            apply()
         }
     }
 
     game.doCastOnMap(yield, tileX, tileY, 11, 98, update)
-
-    mapObject := game.Model.CurrentMap()
-    mapObject.SetVolcano(tileX, tileY, player)
-
-    // volcanoes may destroy buildings if cast in a city
-    for _, player := range game.Model.Players {
-        city := player.FindCity(tileX, tileY, mapObject.Plane)
-        if city != nil {
-            for _, building := range city.Buildings.Values() {
-                if rand.N(100) < 15 {
-                    city.Buildings.Remove(building)
-                }
-            }
-        }
-    }
 
     game.RefreshUI()
 }

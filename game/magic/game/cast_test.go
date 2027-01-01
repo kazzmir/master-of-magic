@@ -262,7 +262,7 @@ func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.P
 func (*NoCastAnimator) DoCastChangeTerrain(tileX int, tileY int, apply func()) {
 }
 
-func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player) {
+func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
 }
 
 func (*NoCastAnimator) DoCastCorruption(tileX int, tileY int) {
