@@ -1067,12 +1067,50 @@ func testCastStorm(test *testing.T, spell spellbook.Spell) {
     test.Fatalf("%s did not request an enemy unit target", spell.Name)
 }
 
+func TestCastDisjunction(test *testing.T) {
+    for _, spell := range []spellbook.Spell{
+        {Name: "Disjunction", Magic: data.ArcaneMagic},
+        {Name: "Disjunction True", Magic: data.SorceryMagic},
+    } {
+        test.Run(spell.Name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spell, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                if disjunction, ok := event.(*GameEventDisjunctionUI); ok {
+                    if disjunction.Player != caster {
+                        test.Error("Disjunction event did not carry the caster")
+                    }
+                    if disjunction.Spell != spell {
+                        test.Errorf("Disjunction event carried spell %+v, want %+v", disjunction.Spell, spell)
+                    }
+                    return
+                }
+            }
+            test.Fatalf("casting %s did not produce a GameEventDisjunctionUI", spell.Name)
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Disjunction", "Disjunction True"
 "Create Artifact", "Enchant Item"
 "Earth Lore"
 "Call the Void"
