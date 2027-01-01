@@ -5272,6 +5272,15 @@ func (model *CombatModel) doAnimateDeadUnit(army *Army, killedUnit *ArmyUnit, x 
 
 // playerCasted is true if the player cast the spell, or false if a unit cast the spell
 func (model *CombatModel) InvokeSpell(spellSystem SpellSystem, army *Army, unitCaster *ArmyUnit, spell spellbook.Spell, castedCallback func(bool)){
+    if spell.Name == "Recall Hero" {
+        city := model.Zone.City
+        if city != nil && city.HasSummoningCircle() && city.GetBanner() == army.Player.GetWizard().Banner {
+            if !army.IsAI() {
+                model.Events <- &CombatEventMessage{Message: "Recall Hero cannot be cast in the town containing your Summoning Circle."}
+            }
+            return
+        }
+    }
 
     if model.CheckDispel(spell, army.Player) {
         if !army.IsAI() {
@@ -5390,7 +5399,6 @@ func (model *CombatModel) InvokeSpell(spellSystem SpellSystem, army *Army, unitC
             model.DoAllUnitsSpell(army, spell, TargetEnemy, standardUnitTarget, targetFantastic)
         case "Recall Hero":
             // TODO: remote
-            // FIXME:  check planar seal and summoning circle?
             model.DoTargetUnitSpell(army, spell, TargetFriend, func(target *ArmyUnit){
                 model.AddProjectile(spellSystem.CreateRecallHeroProjectile(target))
                 castedCallback(true)

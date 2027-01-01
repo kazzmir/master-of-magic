@@ -13,6 +13,8 @@ import (
 
     playerlib "github.com/kazzmir/master-of-magic/game/magic/player"
     herolib "github.com/kazzmir/master-of-magic/game/magic/hero"
+    citylib "github.com/kazzmir/master-of-magic/game/magic/city"
+    buildinglib "github.com/kazzmir/master-of-magic/game/magic/building"
     "github.com/kazzmir/master-of-magic/game/magic/artifact"
     "github.com/kazzmir/master-of-magic/game/magic/setup"
     "github.com/kazzmir/master-of-magic/game/magic/spellbook"
@@ -3213,6 +3215,58 @@ func TestRemoteRaiseDead(test *testing.T) {
                 if len(army.units) != 2 {
                     test.Errorf("%s model: active army has %d units, want 2", peer.name, len(army.units))
                 }
+            }
+        })
+    }
+}
+
+func TestRecallHeroAtSummoningCircle(test *testing.T) {
+    caster := makeTestCombatPlayer(true)
+    caster.Wizard.Banner = data.BannerBlue
+    enemy := makeTestCombatPlayer(false)
+    enemy.Wizard.Banner = data.BannerRed
+    ownCircle := &citylib.City{ReignProvider: caster, Buildings: set.NewSet(buildinglib.BuildingSummoningCircle)}
+    enemyCircle := &citylib.City{ReignProvider: enemy, Buildings: set.NewSet(buildinglib.BuildingSummoningCircle)}
+    otherTown := &citylib.City{ReignProvider: caster, Buildings: set.NewSet[buildinglib.Building]()}
+
+    for _, scenario := range []struct {
+        name string
+        city *citylib.City
+        allowed bool
+    }{
+        {"caster's Summoning Circle", ownCircle, false},
+        {"enemy's Summoning Circle", enemyCircle, true},
+        {"other friendly town", otherTown, true},
+        {"open battlefield", nil, true},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            casterArmy := &Army{Player: caster}
+            enemyArmy := &Army{Player: enemy}
+            model := &CombatModel{
+                Zone: ZoneType{City: scenario.city},
+                Events: make(chan CombatEvent, 1),
+                DefendingArmy: casterArmy,
+                AttackingArmy: enemyArmy,
+            }
+            if scenario.city == enemyCircle {
+                model.DefendingArmy, model.AttackingArmy = enemyArmy, casterArmy
+            }
+            spell := spellbook.Spell{Name: "Recall Hero", Magic: data.ArcaneMagic, CastCost: 20}
+            model.InvokeSpell(nil, casterArmy, nil, spell, func(bool) {
+                test.Error("Recall Hero consumed a cast before a target was selected")
+            })
+
+            select {
+                case event := <-model.Events:
+                    if scenario.allowed {
+                        if _, ok := event.(*CombatEventSelectUnit); !ok {
+                            test.Errorf("Recall Hero sent %T instead of requesting a target", event)
+                        }
+                    } else if _, ok := event.(*CombatEventMessage); !ok {
+                        test.Errorf("Recall Hero sent %T instead of rejecting the cast", event)
+                    }
+                default:
+                    test.Error("Recall Hero did not send a combat event")
             }
         })
     }
