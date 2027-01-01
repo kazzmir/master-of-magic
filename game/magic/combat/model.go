@@ -1364,6 +1364,25 @@ func (unit *ArmyUnit) GetRangedAttackPower() int {
         }
     }
 
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentBlackPrayer, oppositeTeam(unit.Team)) {
+        modifier--
+    }
+
+    if unit.GetRace() == data.RaceFantastic {
+        darknessBonus := 0
+        switch unit.GetRealm() {
+            case data.DeathMagic: darknessBonus = 1
+            case data.LifeMagic: darknessBonus = -1
+        }
+
+        if unit.Model.IsEnchantmentActive(data.CombatEnchantmentDarkness, TeamEither) {
+            modifier += darknessBonus
+        }
+        if unit.Model.IsEnchantmentActive(data.CombatEnchantmentTrueLight, TeamEither) {
+            modifier -= darknessBonus
+        }
+    }
+
     modifier += unit.Model.GetLeadershipBonus(unit) / 2
 
     final := unit.Unit.GetRangedAttackPower() + modifier

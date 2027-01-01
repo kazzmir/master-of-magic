@@ -858,6 +858,47 @@ func TestPrayerEnchantments(test *testing.T) {
     }
 }
 
+func TestBattlefieldEnchantmentsModifyRangedStrength(test *testing.T) {
+    lifeArcher := units.Angel
+    lifeArcher.RangedAttackPower = 3
+    lifeArcher.RangedAttackDamageType = units.DamageRangedPhysical
+    weakSlinger := units.Slingers
+    weakSlinger.RangedAttackPower = 1
+
+    for _, scenario := range []struct {
+        name string
+        base units.Unit
+        team Team
+        enchantments []data.CombatEnchantment // cast by the attacking army
+        delta int
+    }{
+        {"Black Prayer weakens enemy missile attacks", lifeArcher, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, -1},
+        {"Black Prayer leaves allied attacks alone", units.Slingers, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, 0},
+        {"Black Prayer can reduce strength to zero", weakSlinger, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer}, -1},
+        {"Darkness strengthens Death magical ranged attacks", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness}, 1},
+        {"Darkness weakens Life ranged attacks", lifeArcher, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentDarkness}, -1},
+        {"True Light strengthens Life ranged attacks", lifeArcher, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 1},
+        {"True Light weakens Death magical ranged attacks", units.ShadowDemons, TeamAttacker, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, -1},
+        {"Darkness and True Light cancel", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 0},
+        {"Black Prayer stacks with True Light", units.ShadowDemons, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentBlackPrayer, data.CombatEnchantmentTrueLight}, -2},
+        {"Darkness and True Light leave Nature units alone", units.Sprites, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentDarkness, data.CombatEnchantmentTrueLight}, 0},
+        {"True Light does not grant ranged attacks", units.Angel, TeamDefender, []data.CombatEnchantment{data.CombatEnchantmentTrueLight}, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+            overworld := units.MakeOverworldUnitFromUnit(scenario.base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+            unit := &ArmyUnit{Unit: overworld, Team: scenario.team, Model: model}
+            baseStrength := unit.GetRangedAttackPower()
+            for _, enchantment := range scenario.enchantments {
+                model.AttackingArmy.AddEnchantment(enchantment)
+            }
+            if got, want := unit.GetRangedAttackPower(), baseStrength + scenario.delta; got != want {
+                test.Errorf("ranged attack strength = %d, want %d", got, want)
+            }
+        })
+    }
+}
+
 func TestRangedAttack(test *testing.T){
     defendingArmy := &Army{
         Player: playerlib.MakePlayer(setup.WizardCustom{}, false, 1, 1, map[herolib.HeroType]string{}, &playerlib.NoGlobalEnchantments{}),
