@@ -256,9 +256,6 @@ func (*NoCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, sou
 func (*NoCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[buildinglib.Building]) {
 }
 
-func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
-}
-
 func (*NoCastAnimator) DoCastCorruption(tileX int, tileY int) {
 }
 

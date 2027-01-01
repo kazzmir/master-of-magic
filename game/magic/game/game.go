@@ -2379,10 +2379,6 @@ func (animator *gameCastAnimator) ShowCityEarthquake(city *citylib.City, player 
     animator.game.showCityEarthquake(animator.yield, city, player, destroyed)
 }
 
-func (animator *gameCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
-    animator.game.doCastEarthLore(animator.yield, tileX, tileY, player, sound)
-}
-
 func (animator *gameCastAnimator) DoCastCorruption(tileX int, tileY int) {
     animator.game.doCastCorruption(animator.yield, tileX, tileY)
 }

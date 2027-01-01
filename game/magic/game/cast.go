@@ -62,7 +62,6 @@ type CastAnimator interface {
     DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment)
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
-    DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
     DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
@@ -734,7 +733,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             player.CreateArtifact = nil
         case "Earth Lore":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                animator.DoCastEarthLore(tileX, tileY, player, spell.Sound)
+                doCastEarthLore(animator, tileX, tileY, player, spell.Sound)
 
                 player.LiftFogSquare(tileX, tileY, 5, model.Plane)
                 model.discoverWizards()
@@ -2476,9 +2475,9 @@ func doCastEnchantRoad(animator CastAnimator, model *GameModel, tileX int, tileY
     animator.DoCastOnMap(tileX, tileY, 46, 86, update)
 }
 
-func (game *Game) doCastEarthLore(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player, soundIndex int) {
+func doCastEarthLore(animator CastAnimator, tileX int, tileY int, player *playerlib.Player, soundIndex int) {
     update := func (x int, y int, frame int) {}
-    game.doCastOnMap(yield, tileX, tileY, 45, soundIndex, update)
+    animator.DoCastOnMap(tileX, tileY, 45, soundIndex, update)
 }
 
 func doCastChangeTerrain(animator CastAnimator, tileX int, tileY int, apply func()) {
