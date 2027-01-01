@@ -3271,8 +3271,8 @@ func TestCombatSummonsRequireClearTiles(test *testing.T) {
         {"destroyed wall", 4, y, true},
         {"Wall of Fire", 5, y, false},
         {"Wall of Darkness", 6, y, false},
-        {"terrain object", 7, y, false},
-        {"building", 8, y, false},
+        {"terrain graphic", 7, y, true},
+        {"building graphic", 8, y, true},
         {"Magic Vortex", 9, y, false},
         {"town center", TownCenterX, TownCenterY, false},
         {"opposing side", 0, 17, false},
@@ -3286,13 +3286,14 @@ func TestCombatSummonsRequireClearTiles(test *testing.T) {
     // Automatic placements must fail if the only tiles available contain obstructions.
     for y := range model.Tiles {
         for x := range model.Tiles[y] {
-            model.Tiles[y][x].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
+            model.Tiles[y][x].Unit = &ArmyUnit{}
         }
     }
     if _, _, err := model.FindEmptyTile(MapSideMiddle); err == nil {
         test.Error("automatic placement found a tile on a fully obstructed battlefield")
     }
-    model.Tiles[0][0].ExtraObject = TileTop{}
+    model.Tiles[0][0].Unit = nil
+    model.Tiles[0][0].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
     if x, y, err := model.FindEmptyTile(MapSideMiddle); err != nil || x != 0 || y != 0 {
         test.Errorf("automatic placement = (%d, %d), %v; want the only clear tile (0, 0)", x, y, err)
     }

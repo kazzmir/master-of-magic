@@ -3383,8 +3383,7 @@ func (model *CombatModel) canPlaceSummonedUnit(x int, y int) bool {
         return false
     }
 
-    extra := tile.ExtraObject
-    return extra.Drawer == nil && (extra.Lbx == "" || extra.Index < 0)
+    return true
 }
 
 func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
