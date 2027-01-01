@@ -23,8 +23,13 @@ const (
     BusyStatusBuildRoad // for engineers
     BusyStatusPurify // for priests
     BusyStatusPatrol // any unit can patrol
-    BusyStatusStasis // for units under the effect of stasis
+    BusyStatusStasis // the unit can attempt a save on its next turn
+    BusyStatusStasisInitial // the unit must miss its next turn before it can attempt a save
 )
+
+func (busy BusyStatus) IsStasis() bool {
+    return busy == BusyStatusStasisInitial || busy == BusyStatusStasis
+}
 
 func (busy BusyStatus) String() string {
     switch busy {
@@ -33,6 +38,7 @@ func (busy BusyStatus) String() string {
         case BusyStatusPurify: return "purifying land"
         case BusyStatusPatrol: return "patrolling"
         case BusyStatusStasis: return "stasis"
+        case BusyStatusStasisInitial: return "stasis initial"
         default: return "unknown"
     }
 }
@@ -44,6 +50,7 @@ func getBusyFromString(str string) BusyStatus {
         case "purifying land": return BusyStatusPurify
         case "patrolling": return BusyStatusPatrol
         case "stasis": return BusyStatusStasis
+        case "stasis initial": return BusyStatusStasisInitial
         default: return BusyStatusNone
     }
 }
