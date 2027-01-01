@@ -2455,17 +2455,27 @@ func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tile
 }
 
 func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY int) {
+    var run sync.Once
+
+    apply := func() {
+        run.Do(func() {
+            mapObject := model.CurrentMap()
+            switch mapObject.GetBonusTile(tileX, tileY) {
+                case data.BonusCoal: mapObject.SetBonus(tileX, tileY, data.BonusGem)
+                case data.BonusGem: mapObject.SetBonus(tileX, tileY, data.BonusCoal)
+                case data.BonusIronOre: mapObject.SetBonus(tileX, tileY, data.BonusGoldOre)
+                case data.BonusGoldOre: mapObject.SetBonus(tileX, tileY, data.BonusIronOre)
+                case data.BonusSilverOre: mapObject.SetBonus(tileX, tileY, data.BonusMithrilOre)
+                case data.BonusMithrilOre: mapObject.SetBonus(tileX, tileY, data.BonusSilverOre)
+            }
+        })
+    }
+
+    defer apply()
+
     update := func (x int, y int, frame int) {
         if frame == 6 {
-            mapObject := model.CurrentMap()
-            switch mapObject.GetBonusTile(x, y) {
-                case data.BonusCoal: mapObject.SetBonus(x, y, data.BonusGem)
-                case data.BonusGem: mapObject.SetBonus(x, y, data.BonusCoal)
-                case data.BonusIronOre: mapObject.SetBonus(x, y, data.BonusGoldOre)
-                case data.BonusGoldOre: mapObject.SetBonus(x, y, data.BonusIronOre)
-                case data.BonusSilverOre: mapObject.SetBonus(x, y, data.BonusMithrilOre)
-                case data.BonusMithrilOre: mapObject.SetBonus(x, y, data.BonusSilverOre)
-            }
+            apply()
         }
     }
 
