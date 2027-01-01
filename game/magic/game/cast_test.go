@@ -259,9 +259,6 @@ func (*NoCastAnimator) ShowCityEarthquake(city *citylib.City, player *playerlib.
 func (*NoCastAnimator) DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int) {
 }
 
-func (*NoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
-}
-
 func (*NoCastAnimator) DoCastCorruption(tileX int, tileY int) {
 }
 
@@ -1340,21 +1337,12 @@ func TestCastTransmute(test *testing.T) {
     }
 }
 
-type raiseVolcanoCastAnimator struct {
-    NoCastAnimator
-}
-
-func (*raiseVolcanoCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
-    apply()
-}
-
 func TestCastRaiseVolcano(test *testing.T) {
     for _, mode := range []struct {
         name string
         animator CastAnimator
     }{
         {"no animation", &NoCastAnimator{}},
-        {"animation callback", &raiseVolcanoCastAnimator{}},
     } {
         test.Run(mode.name, func(test *testing.T) {
             model := MakeGameModel(

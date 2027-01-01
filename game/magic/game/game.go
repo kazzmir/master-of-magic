@@ -2383,10 +2383,6 @@ func (animator *gameCastAnimator) DoCastEarthLore(tileX int, tileY int, player *
     animator.game.doCastEarthLore(animator.yield, tileX, tileY, player, sound)
 }
 
-func (animator *gameCastAnimator) DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func()) {
-    animator.game.doCastRaiseVolcano(animator.yield, tileX, tileY, player, apply)
-}
-
 func (animator *gameCastAnimator) DoCastCorruption(tileX int, tileY int) {
     animator.game.doCastCorruption(animator.yield, tileX, tileY)
 }

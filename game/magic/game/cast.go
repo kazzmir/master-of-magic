@@ -63,7 +63,6 @@ type CastAnimator interface {
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
     DoCastEarthLore(tileX int, tileY int, player *playerlib.Player, sound int)
-    DoCastRaiseVolcano(tileX int, tileY int, player *playerlib.Player, apply func())
     DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
@@ -834,9 +833,10 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                 defer func() {
                     apply()
                     postApply()
+                    model.RefreshUI()
                 }()
 
-                animator.DoCastRaiseVolcano(tileX, tileY, player, apply)
+                doCastRaiseVolcano(animator, tileX, tileY, player, apply)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeRaiseVolcano, SelectedFunc: selected})
@@ -2533,16 +2533,14 @@ func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY i
     model.RefreshUI()
 }
 
-func (game *Game) doCastRaiseVolcano(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player, apply func()) {
+func doCastRaiseVolcano(animator CastAnimator, tileX int, tileY int, player *playerlib.Player, apply func()) {
     update := func (x int, y int, frame int) {
         if frame == 8 {
             apply()
         }
     }
 
-    game.doCastOnMap(yield, tileX, tileY, 11, 98, update)
-
-    game.RefreshUI()
+    animator.DoCastOnMap(tileX, tileY, 11, 98, update)
 }
 
 func (game *Game) doCastCorruption(yield coroutine.YieldFunc, tileX int, tileY int) {
