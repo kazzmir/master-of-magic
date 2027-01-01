@@ -10,6 +10,7 @@ import (
     "github.com/kazzmir/master-of-magic/game/magic/setup"
     citylib "github.com/kazzmir/master-of-magic/game/magic/city"
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
+    playerlib "github.com/kazzmir/master-of-magic/game/magic/player"
 )
 
 type Player struct {
@@ -19,6 +20,7 @@ type Player struct {
     AI bool
     Mana int
     OriginalMana int
+    castingSkillPowerGained int
 
     KnownSpells spellbook.Spells
 
@@ -128,8 +130,19 @@ func (player *Player) UseMana(mana int) {
     player.Mana -= mana
 }
 
+func (player *Player) AddCastingSkillPower(power int) {
+    player.castingSkillPowerGained += power
+}
+
 func (player *Player) ComputeCastingSkill() int {
-    return player.OriginalMana
+    // The arena's purchased mana sets the baseline skill. Track progress
+    // separately so Life Drain does not change the purchased mana amount.
+    skill := player.OriginalMana
+    power := 0
+    if skill > 0 {
+        power = skill * (skill - 1) + 1
+    }
+    return playerlib.CastingSkillFromPower(power + player.castingSkillPowerGained)
 }
 
 func (player *Player) IsHuman() bool {

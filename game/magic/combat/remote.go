@@ -52,7 +52,7 @@ const (
     RemoteRaiseDeadUnitType = "raise_dead_unit"
     RemoteCreateLightningBoltType = "create_lightning_bolt"
     RemoteAnimateDeadUnitType = "animate_dead_unit"
-    RemoteManaPoolType = "mana_pool"
+    RemoteCastingSkillPowerType = "casting_skill_power"
     RemoteRangeAttackWallType = "range_attack_wall"
     RemoteMeleeAttackWallType = "melee_attack_wall"
     RemoteUnitCastSkillType = "unit_cast_skill"
@@ -225,7 +225,7 @@ func (remote *Remote) ReceiveEvent() (RemoteEvent, error) {
         case RemoteRaiseDeadUnitType: return convert[*RemoteRaiseDeadUnitEvent](data)
         case RemoteCreateLightningBoltType: return convert[*RemoteCreateLightningBoltEvent](data)
         case RemoteAnimateDeadUnitType: return convert[*RemoteAnimateDeadUnitEvent](data)
-        case RemoteManaPoolType: return convert[*RemoteManaPoolEvent](data)
+        case RemoteCastingSkillPowerType: return convert[*RemoteCastingSkillPowerEvent](data)
         case RemoteRangeAttackWallType: return convert[*RemoteRangeAttackWallEvent](data)
         case RemoteMeleeAttackWallType: return convert[*RemoteMeleeAttackWallEvent](data)
         case RemoteUnitCastSkillType: return convert[*RemoteUnitCastSkillEvent](data)
@@ -602,13 +602,13 @@ func (remote *RemoteAnimateDeadUnitEvent) GetType() RemoteType {
     return remote.Type
 }
 
-type RemoteManaPoolEvent struct {
+type RemoteCastingSkillPowerEvent struct {
     Type RemoteType `json:"type"`
     ArmyId uint64 `json:"army_id"`
-    Amount int `json:"amount"`
+    Power int `json:"power"`
 }
 
-func (remote *RemoteManaPoolEvent) GetType() RemoteType {
+func (remote *RemoteCastingSkillPowerEvent) GetType() RemoteType {
     return remote.Type
 }
 

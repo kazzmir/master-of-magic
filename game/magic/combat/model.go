@@ -115,6 +115,7 @@ type ArmyPlayer interface {
     GetMana() int
     UseMana(int)
     ComputeCastingSkill() int
+    AddCastingSkillPower(int)
     IsHuman() bool
     IsAI() bool
 }
@@ -7027,10 +7028,11 @@ func (model *CombatModel) HandleRemoteEvent(spellSystem optional.Optional[SpellS
             army := model.GetArmyById(event.ArmyId)
             army.CounterMagic = event.Value
 
-        case RemoteManaPoolType:
-            event := event.(*RemoteManaPoolEvent)
-            army := model.GetArmyById(event.ArmyId)
-            army.ManaPool += event.Amount
+        case RemoteCastingSkillPowerType:
+            event := event.(*RemoteCastingSkillPowerEvent)
+            if army := model.GetArmyById(event.ArmyId); army != nil {
+                army.addCastingSkillPower(event.Power)
+            }
 
         case RemoteAnimateDeadUnitType:
             event := event.(*RemoteAnimateDeadUnitEvent)
@@ -7419,17 +7421,17 @@ func (model *CombatModel) RemoteDamageIndicator(unit *ArmyUnit, damage int) erro
     return nil
 }
 
-func (model *CombatModel) RemoteManaPool(army *Army, amount int) error {
+func (model *CombatModel) RemoteCastingSkillPower(army *Army, power int) error {
     if model.Remote != nil {
-        event := RemoteManaPoolEvent{
-            Type: RemoteManaPoolType,
+        event := RemoteCastingSkillPowerEvent{
+            Type: RemoteCastingSkillPowerType,
             ArmyId: army.Id,
-            Amount: amount,
+            Power: power,
         }
 
         err := model.Remote.SendEvent(&event)
         if err != nil {
-            log.Error("Failed to send remote damage event: %v", err)
+            log.Error("Failed to send remote casting skill power event: %v", err)
         }
 
         return err
@@ -8091,6 +8093,13 @@ func (model *CombatModel) CreateWarpLightningProjectileEffect(damageIndicator Ad
     })
 }
 
+func (army *Army) addCastingSkillPower(power int) {
+    before := army.Player.ComputeCastingSkill()
+    army.Player.AddCastingSkillPower(power)
+    // Only newly unlocked skill is available immediately. It still costs mana to use.
+    army.ManaPool += army.Player.ComputeCastingSkill() - before
+}
+
 func (model *CombatModel) CreateLifeDrainProjectileEffect(reduceResistance int, player ArmyPlayer, unitCaster *ArmyUnit, damageIndicator AddDamageIndicators) func(*ArmyUnit) {
     return model.createRemoteProjectileEffect(func(unit *ArmyUnit) {
         resistance := GetResistanceFor(unit, data.LifeMagic) - reduceResistance
@@ -8105,8 +8114,9 @@ func (model *CombatModel) CreateLifeDrainProjectileEffect(reduceResistance int, 
                 model.RemoteHeal(unitCaster, damage)
             } else {
                 army := model.GetArmyForPlayer(player)
-                army.ManaPool += damage * 3
-                model.RemoteManaPool(army, damage * 3)
+                power := damage * 3
+                army.addCastingSkillPower(power)
+                model.RemoteCastingSkillPower(army, power)
             }
 
             if unit.GetHealth() <= 0 {

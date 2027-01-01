@@ -2862,6 +2862,88 @@ func TestConfusedMovementDeathInWallOfFire(test *testing.T) {
     }
 }
 
+func TestLifeDrainCastingSkillPower(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        startingPower int
+        resistance int
+        skillGain int
+    }{
+        {"progress only", 421, 0, 0},
+        {"skill increases immediately", 420, 0, 1},
+        {"resisted", 420, 100, 0},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            peer1, peer2 := net.Pipe()
+            defer peer1.Close()
+            defer peer2.Close()
+            deadline := time.Now().Add(5 * time.Second)
+            peer1.SetDeadline(deadline)
+            peer2.SetDeadline(deadline)
+
+            const initialBudget, initialMana = 5, 30
+            makeModel := func(remote *Remote) (*CombatModel, *playerlib.Player, *ArmyUnit) {
+                caster := makeTestCombatPlayer(false)
+                caster.CastingSkillPower = scenario.startingPower
+                caster.Mana = initialMana
+                attacker := &Army{Id: 1, Player: caster, ManaPool: initialBudget}
+                defender := &Army{Id: 2, Player: makeTestCombatPlayer(false)}
+                template := units.LizardSpearmen
+                template.HitPoints = 50
+                template.Resistance = scenario.resistance
+                target := defender.AddUnit(units.MakeOverworldUnitFromUnit(template, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+                model := &CombatModel{AttackingArmy: attacker, DefendingArmy: defender, Remote: remote}
+                target.Id = 1
+                target.Team = TeamDefender
+                target.Model = model
+                return model, caster, target
+            }
+
+            source, caster, target := makeModel(MakeRemote(false, true, netlib.NewPacketNetConn(peer1, 4096)))
+            mirror, mirrorCaster, mirrorTarget := makeModel(MakeRemote(true, false, netlib.NewPacketNetConn(peer2, 4096)))
+            initialHealth := target.GetHealth()
+            done := make(chan struct{})
+            go func() {
+                defer close(done)
+                source.CreateLifeDrainProjectileEffect(0, caster, nil, &FakeDamageIndicator{})(target)
+            }()
+
+            for {
+                event, err := mirror.Remote.ReceiveEvent()
+                if err != nil {
+                    test.Fatal(err)
+                }
+                if event.GetType() == RemoteProjectileFinishedType {
+                    break
+                }
+                mirror.HandleRemoteEvent(optional.Empty[SpellSystem](), optional.Empty[AddDamageIndicators](), event)
+            }
+            <-done
+
+            damage := initialHealth - target.GetHealth()
+            if scenario.resistance == 0 && damage <= 0 || scenario.resistance > 0 && damage != 0 {
+                test.Errorf("unexpected damage %d against resistance %d", damage, scenario.resistance)
+            }
+            if mirrorTarget.GetHealth() != target.GetHealth() {
+                test.Errorf("target health differs across peers: %d vs %d", target.GetHealth(), mirrorTarget.GetHealth())
+            }
+            for index, player := range []*playerlib.Player{caster, mirrorCaster} {
+                if want := scenario.startingPower + 3 * damage; player.CastingSkillPower != want {
+                    test.Errorf("peer %d casting skill power = %d, want %d", index, player.CastingSkillPower, want)
+                }
+                if player.Mana != initialMana {
+                    test.Errorf("peer %d mana reserve = %d, want %d", index, player.Mana, initialMana)
+                }
+            }
+            for index, model := range []*CombatModel{source, mirror} {
+                if want := initialBudget + scenario.skillGain; model.AttackingArmy.ManaPool != want {
+                    test.Errorf("peer %d combat skill budget = %d, want %d", index, model.AttackingArmy.ManaPool, want)
+                }
+            }
+        })
+    }
+}
+
 func TestRemoteTurnEnchantments(test *testing.T) {
     scenarios := []struct {
         name string

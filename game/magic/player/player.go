@@ -1173,6 +1173,17 @@ func (player *Player) ComputeOverworldCastingSkill() int {
     return base + int(heroes) / 2
 }
 
+func (player *Player) AddCastingSkillPower(power int) {
+    player.CastingSkillPower += power
+}
+
+func CastingSkillFromPower(power int) int {
+    if power == 0 {
+        return 0
+    }
+    return int((math.Sqrt(float64(4 * power - 3)) + 1) / 2)
+}
+
 func (player *Player) ComputeCastingSkill() int {
     if player.CastingSkillPower == 0 {
         return 0
@@ -1183,7 +1194,7 @@ func (player *Player) ComputeCastingSkill() int {
         bonus = 10
     }
 
-    return int((math.Sqrt(float64(4 * player.CastingSkillPower - 3)) + 1) / 2) + bonus
+    return CastingSkillFromPower(player.CastingSkillPower) + bonus
 }
 
 // Used by Cruel Unminding. skillReduction is the actual skill to reduce, but the func reduces the power points put into skill. Returns actual value of the resulting skill (not power) reduction.
