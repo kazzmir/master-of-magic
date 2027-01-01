@@ -1548,13 +1548,58 @@ func TestCastDisenchantArea(test *testing.T) {
     }
 }
 
+func TestCastCruelUnminding(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    // With 100 casting skill, a 1–10% loss is 1–10 points.
+    const initialSkill = 100
+    const initialPower = initialSkill*(initialSkill-1) + 1
+    caster.CastingSkillPower = initialPower
+    enemy.CastingSkillPower = initialPower
+    before := enemy.ComputeCastingSkill()
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Cruel Unminding", Magic: data.DeathMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectTargetWizard)
+        if !ok || target.Player != caster || target.Selected == nil {
+            continue
+        }
+
+        if ok, _ := target.Selected(enemy); !ok {
+            test.Fatal("Cruel Unminding rejected an eligible enemy wizard")
+        }
+        if lost := before - enemy.ComputeCastingSkill(); lost < 1 || lost > 10 {
+            test.Errorf("enemy lost %d casting skill after Cruel Unminding, want 1–10", lost)
+        }
+        if caster.CastingSkillPower != initialPower {
+            test.Error("Cruel Unminding changed the caster's casting skill power")
+        }
+        return
+    }
+    test.Fatal("Cruel Unminding did not request a wizard target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Cruel Unminding"
 "Drain Power"
 "Spell Blast"
 "Enchant Road"
