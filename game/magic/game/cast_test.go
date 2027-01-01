@@ -1713,13 +1713,76 @@ func TestCastSpellBlast(test *testing.T) {
     }
 }
 
+func TestCastEnchantRoad(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    const size, x, y = 7, 0, 3
+    arcanus := model.CurrentMap()
+    arcanus.Map = terrain.MakeMap(size, size)
+    for tileX := range size {
+        for tileY := range size {
+            arcanus.Map.Terrain[tileX][tileY] = terrain.TileGrasslands1.Index(arcanus.Plane)
+        }
+    }
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    roads := []struct {
+        x, y int
+        wantEnchanted bool
+    }{
+        {x, y, true},
+        {x + 2, y - 2, true},
+        {size - 2, y + 2, true}, // Two tiles west of x=0 across the map seam.
+        {x + 3, y, false},
+        {x, y + 3, false},
+    }
+    for _, road := range roads {
+        arcanus.SetRoad(road.x, road.y, false)
+    }
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Enchant Road", Magic: data.SorceryMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeAny {
+            continue
+        }
+
+        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+        for _, check := range roads {
+            road, ok := arcanus.GetTile(check.x, check.y).Extras[maplib.ExtraKindRoad].(*maplib.ExtraRoad)
+            if !ok {
+                test.Errorf("road at (%d, %d) disappeared after Enchant Road", check.x, check.y)
+            } else if road.Enchanted != check.wantEnchanted {
+                test.Errorf("road at (%d, %d) enchanted = %t, want %t", check.x, check.y, road.Enchanted, check.wantEnchanted)
+            }
+        }
+        if arcanus.ContainsRoad(x+1, y) {
+            test.Error("Enchant Road created a road on an empty tile")
+        }
+        return
+    }
+    test.Fatal("Enchant Road did not request a map location")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Enchant Road"
 "Wall of Stone"
 "Summoning Circle"
 "Move Fortress"
