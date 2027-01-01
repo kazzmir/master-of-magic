@@ -289,6 +289,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             model.doCastOnUnit(player, spell, 4, before, after, eventGroup)
 
         case "Spell Ward":
+            // FIXME: for ai, have the ai pre-choose which magic realm so that the ui selection
+            // doesn't have to be used to pick it
             model.doCastSpellWard(player, spell, eventGroup)
         case "Flying Fortress":
             model.doCastCityEnchantment(spell, player, LocationTypeFriendlyCity, data.CityEnchantmentFlyingFortress, eventGroup)
