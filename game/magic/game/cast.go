@@ -900,13 +900,14 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected})
         case "Warp Node":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                doCastWarpNode(animator, tileX, tileY, player, spell.Sound)
-
                 node := model.CurrentMap().GetMagicNode(tileX, tileY)
-                if node != nil {
-                    node.Warped = true
-                    node.WarpedOwner = player
+                if !canTargetWarpNode(node, player) {
+                    return
                 }
+
+                animator.DoCastOnMap(tileX, tileY, 13, spell.Sound, func (x int, y int, frame int) {})
+                node.Warped = true
+                node.WarpedOwner = player
             }
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyMeldedNode, SelectedFunc: selected})
         case "Disenchant Area":
@@ -2078,7 +2079,7 @@ func (game *Game) selectLocationForSpell(yield coroutine.YieldFunc, spell spellb
         case LocationTypeFriendlyCity:
             selectMessage = fmt.Sprintf("Select a friendly city to cast %v on.", spell.Name)
         case LocationTypeEnemyMeldedNode:
-            selectMessage = fmt.Sprintf("Select a magic node as the target for a %v spell.", spell.Name)
+            selectMessage = fmt.Sprintf("Select a rival wizard's magic node to cast %v on.", spell.Name)
         case LocationTypeEnemyCity:
             selectMessage = fmt.Sprintf("Select an enemy city as the target for a %v spell.", spell.Name)
         case LocationTypeFriendlyUnit:
@@ -2307,7 +2308,7 @@ func (game *Game) selectLocationForSpell(yield coroutine.YieldFunc, spell spellb
 
                             if player.IsTileExplored(tileX, tileY, game.Model.Plane) {
                                 node := overworld.Map.GetMagicNode(tileX, tileY)
-                                if node != nil && node.MeldingWizard != player {
+                                if canTargetWarpNode(node, player) {
                                     return tileX, tileY, false
                                 }
                             }
@@ -2629,9 +2630,8 @@ func (model *GameModel) doCastDrainPower(player *playerlib.Player, spell spellbo
     eventGroup.AddEvent(event)
 }
 
-func doCastWarpNode(animator CastAnimator, tileX int, tileY int, caster *playerlib.Player, soundIndex int) {
-    update := func (x int, y int, frame int) {}
-    animator.DoCastOnMap(tileX, tileY, 13, soundIndex, update)
+func canTargetWarpNode(node *maplib.ExtraMagicNode, caster *playerlib.Player) bool {
+    return node != nil && node.MeldingWizard != nil && node.MeldingWizard != caster
 }
 
 type GlobalEnchantmentFonts struct {

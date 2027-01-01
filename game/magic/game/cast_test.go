@@ -1490,12 +1490,6 @@ func TestCastWarpNode(test *testing.T) {
     caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
     enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
 
-    const x, y = 0, 0
-    node := model.CurrentMap().CreateNode(x, y, maplib.MagicNodeNature, model.Plane, settings.Magic, settings.Difficulty)
-    if !node.Meld(enemy, units.MagicSpirit) {
-        test.Fatal("could not meld the test node to the enemy wizard")
-    }
-
     var eventGroup EventGroup
     model.doCastSpell(caster, spellbook.Spell{Name: "Warp Node", Magic: data.DeathMagic}, &eventGroup)
 
@@ -1505,15 +1499,40 @@ func TestCastWarpNode(test *testing.T) {
             continue
         }
 
-        target.SelectedFunc(&NoCastAnimator{}, model, x, y)
-        if !node.Warped || node.WarpedOwner != caster {
-            test.Error("Warp Node did not mark the node as warped by the caster")
-        }
-        if node.MeldingWizard != enemy {
-            test.Error("Warp Node changed the node's melding wizard")
-        }
-        if got := node.GetPower(1); got != -5 {
-            test.Errorf("warped node power = %v, want -5", got)
+        for _, scenario := range []struct {
+            name string
+            owner maplib.Wizard
+            wantWarp bool
+        }{
+            {"unowned", nil, false},
+            {"owned by caster", caster, false},
+            {"owned by rival", enemy, true},
+        } {
+            test.Run(scenario.name, func(test *testing.T) {
+                const x, y = 0, 0
+                node := model.CurrentMap().CreateNode(x, y, maplib.MagicNodeNature, model.Plane, settings.Magic, settings.Difficulty)
+                if scenario.owner != nil && !node.Meld(scenario.owner, units.MagicSpirit) {
+                    test.Fatal("could not meld the test node to its owner")
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+                if node.Warped != scenario.wantWarp {
+                    test.Errorf("node warped = %t, want %t", node.Warped, scenario.wantWarp)
+                }
+                if node.MeldingWizard != scenario.owner {
+                    test.Error("Warp Node changed the node's melding wizard")
+                }
+                if scenario.wantWarp {
+                    if node.WarpedOwner != caster {
+                        test.Error("Warp Node did not record the caster")
+                    }
+                    if got := node.GetPower(1); got != -5 {
+                        test.Errorf("warped node power = %v, want -5", got)
+                    }
+                } else if node.WarpedOwner != nil {
+                    test.Error("Warp Node recorded a caster on an invalid target")
+                }
+            })
         }
         return
     }
