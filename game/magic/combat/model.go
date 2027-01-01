@@ -1595,6 +1595,10 @@ func (unit *ArmyUnit) CanCast() bool {
         return false
     }
 
+    if unit.MovesLeft.IsZero() {
+        return false
+    }
+
     for _, charges := range unit.SpellCharges {
         if charges > 0 {
             return true
@@ -2690,6 +2694,11 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
                     // spend a turn to remove the web
                     if unit.IsWebbed() {
                         unit.ProcessWeb()
+                        unit.LastTurn = model.CurrentTurn
+                        continue
+                    }
+
+                    if unit.MovesLeft.IsZero() {
                         continue
                     }
 
@@ -2710,6 +2719,11 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
                 if unit.LastTurn < model.CurrentTurn {
                     if unit.IsWebbed() {
                         unit.ProcessWeb()
+                        unit.LastTurn = model.CurrentTurn
+                        continue
+                    }
+
+                    if unit.MovesLeft.IsZero() {
                         continue
                     }
 
