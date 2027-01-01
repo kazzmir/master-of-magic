@@ -2893,15 +2893,30 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                     // Remote.IsServer is inverted by CombatModel.IsServer().
                     attackerRemote := MakeRemote(authorityTeam != TeamAttacker, false, netlib.NewPacketNetConn(peer1, 4096))
                     defenderRemote := MakeRemote(authorityTeam != TeamDefender, true, netlib.NewPacketNetConn(peer2, 4096))
+                    manaLeak := scenario.enchantment == data.CombatEnchantmentManaLeak
                     makeModel := func(remote *Remote) *CombatModel {
                         makeArmy := func() *Army {
                             army := &Army{Player: makeTestCombatPlayer(false)}
-                            for _, resistance := range []int{-1, 100} {
-                                template := units.Warlocks
-                                template.Resistance = resistance
+                            addUnit := func(template units.Unit) {
                                 template.Count = 2
                                 template.HitPoints = 5
                                 army.AddUnit(units.MakeOverworldUnitFromUnit(template, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{}))
+                            }
+                            for _, resistance := range []int{-1, 100} {
+                                template := units.Warlocks
+                                template.Resistance = resistance
+                                if manaLeak {
+                                    template.Abilities = append(slices.Clone(template.Abilities), data.MakeAbilityValue(data.AbilityCaster, 12))
+                                }
+                                addUnit(template)
+                            }
+                            if manaLeak {
+                                magical := units.Warlocks
+                                magical.RangedAttacks = 1
+                                addUnit(magical)
+                                physical := units.Slingers
+                                physical.RangedAttacks = 2
+                                addUnit(physical)
                             }
                             return army
                         }
@@ -2966,7 +2981,7 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                         affected.units[1].CastingSkill = 3
                         caster.ManaPool = 37
                         caster.Player.(*playerlib.Player).Mana = 37
-                        for _, unit := range caster.units {
+                        for _, unit := range caster.units[:2] {
                             unit.CastingSkill = 9
                         }
                         // Keep lethal Wrack from triggering unrelated selected-unit advancement.
@@ -3016,6 +3031,9 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                                 }
                             case data.CombatEnchantmentManaLeak:
                                 expected[RemoteUnitCastSkillType] = 2
+                                if round == 1 {
+                                    expected[RemoteSetRangedAttacksType] = 1
+                                }
                         }
                         if len(counts) != len(expected) {
                             test.Errorf("Round %d: event counts = %v, want %v", round, counts, expected)
@@ -3064,12 +3082,13 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                                 if !unit.MovesLeft.Equals(expectedMoves) {
                                     test.Errorf("Round %d, unit %d: moves = %v, want %v", round, id, unit.MovesLeft, expectedMoves)
                                 }
-                                expectedSkill := float32(12)
-                                if index == 1 {
-                                    expectedSkill = 3
-                                }
-                                if scenario.enchantment == data.CombatEnchantmentManaLeak {
+                                expectedSkill := []float32{12, 3, 0, 0}[index]
+                                if manaLeak {
                                     expectedSkill = max(0, expectedSkill - float32(5 * round))
+                                    expectedAmmo := []int{units.Warlocks.RangedAttacks, units.Warlocks.RangedAttacks, 0, 2}[index]
+                                    if unit.GetRangedAttacks() != expectedAmmo {
+                                        test.Errorf("Round %d, unit %d: ammunition = %d, want %d", round, id, unit.GetRangedAttacks(), expectedAmmo)
+                                    }
                                 }
                                 if unit.CastingSkill != expectedSkill {
                                     test.Errorf("Round %d, unit %d: casting skill = %v, want %v", round, id, unit.CastingSkill, expectedSkill)
@@ -3079,10 +3098,14 @@ func TestRemoteTurnEnchantments(test *testing.T) {
                             if caster.ManaPool != 37 || caster.Player.GetMana() != 37 {
                                 test.Error("Enchantment drained its own army's mana")
                             }
-                            for _, unit := range caster.units {
-                                if unit.GetHealth() != initialHealth || unit.CastingSkill != 9 || !unit.MovesLeft.Equals(unit.GetMovementSpeed()) {
+                            for index, unit := range caster.units {
+                                expectedSkill := []float32{9, 9, 0, 0}[index]
+                                if unit.GetHealth() != initialHealth || unit.CastingSkill != expectedSkill || !unit.MovesLeft.Equals(unit.GetMovementSpeed()) {
                                     test.Error("Enchantment affected its own army's units")
                                 }
+                            }
+                            if manaLeak && caster.units[2].GetRangedAttacks() != 1 {
+                                test.Error("Mana Leak drained its own army's magical ammunition")
                             }
                             if model.CurrentTurn != 1 + round {
                                 test.Errorf("Current turn = %d, want %d", model.CurrentTurn, 1 + round)

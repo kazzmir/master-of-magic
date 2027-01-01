@@ -2763,6 +2763,18 @@ func (model *CombatModel) ChooseNextUnit(team Team) *ArmyUnit {
     return nil
 }
 
+func (model *CombatModel) applyManaLeakToUnit(unit *ArmyUnit) {
+    // Use the unit's original mana capacity, not the amount it has left. A
+    // drained caster does not become an ammunition-based attacker.
+    if unit.Unit.GetCastingSkill() > 0 {
+        unit.CastingSkill = max(0, unit.CastingSkill - 5)
+        model.RemoteUnitCastSkill(unit, -5)
+    } else if unit.GetRangedAttackDamageType() == units.DamageRangedMagical && unit.RangedAttacks > 0 {
+        unit.SetRangedAttacks(unit.RangedAttacks - 1)
+        model.RemoteSetRangedAttacks(unit, unit.RangedAttacks)
+    }
+}
+
 func (model *CombatModel) NextTurn() {
     model.CurrentTurn += 1
 
@@ -2791,8 +2803,7 @@ func (model *CombatModel) NextTurn() {
         if model.IsServer() {
 
             if defenderLeakMana {
-                unit.CastingSkill = max(0, unit.CastingSkill - 5)
-                model.RemoteUnitCastSkill(unit, -5)
+                model.applyManaLeakToUnit(unit)
             }
 
             if defenderTerror {
@@ -2845,8 +2856,7 @@ func (model *CombatModel) NextTurn() {
         if model.IsServer() {
 
             if attackerLeakMana {
-                unit.CastingSkill = max(0, unit.CastingSkill - 5)
-                model.RemoteUnitCastSkill(unit, -5)
+                model.applyManaLeakToUnit(unit)
             }
 
             if attackerTerror {
