@@ -1282,6 +1282,76 @@ func TestCastChangeTerrain(test *testing.T) {
     }
 }
 
+type transmuteCastAnimator struct {
+    NoCastAnimator
+}
+
+func (*transmuteCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction) {
+    update(tileX, tileY, 6)
+}
+
+func TestCastTransmute(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneMyrror,
+        make(chan GameEvent, 20),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    const x, y = 0, 0
+    myrror := model.CurrentMap()
+    myrror.Map.Terrain[x][y] = terrain.TileMountain1.Index(myrror.Plane)
+
+    for _, scenario := range []struct {
+        from, want data.BonusType
+    }{
+        {data.BonusCoal, data.BonusGem},
+        {data.BonusGem, data.BonusCoal},
+        {data.BonusIronOre, data.BonusGoldOre},
+        {data.BonusGoldOre, data.BonusIronOre},
+        {data.BonusSilverOre, data.BonusMithrilOre},
+        {data.BonusMithrilOre, data.BonusSilverOre},
+    } {
+        test.Run(scenario.from.String(), func(test *testing.T) {
+            for _, mode := range []struct {
+                name string
+                animator CastAnimator
+            }{
+                {"no animation", &NoCastAnimator{}},
+                {"animation callback", &transmuteCastAnimator{}},
+            } {
+                test.Run(mode.name, func(test *testing.T) {
+                    myrror.SetBonus(x, y, scenario.from)
+                    var eventGroup EventGroup
+                    model.doCastSpell(caster, spellbook.Spell{Name: "Transmute", Magic: data.NatureMagic}, &eventGroup)
+
+                    for _, event := range eventGroup.Events {
+                        target, ok := event.(*GameEventSelectLocationForSpell)
+                        if !ok || target.LocationType != LocationTypeTransmute {
+                            continue
+                        }
+
+                        // Each conversion is reversible, so applying it twice would restore the original bonus.
+                        target.SelectedFunc(mode.animator, model, x, y)
+                        if got := myrror.GetBonusTile(x, y); got != scenario.want {
+                            test.Errorf("bonus after Transmute = %v, want %v", got, scenario.want)
+                        }
+                        return
+                    }
+                    test.Fatal("Transmute did not request a mineral target")
+                })
+            }
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
@@ -1290,7 +1360,6 @@ func TestCastChangeTerrain(test *testing.T) {
 "Create Artifact", "Enchant Item"
 "Cruel Unminding"
 "Drain Power"
-"Transmute"
 "Raise Volcano"
 "Spell Blast"
 "Enchant Road"
