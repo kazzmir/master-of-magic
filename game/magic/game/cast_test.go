@@ -1647,13 +1647,78 @@ func TestCastDrainPower(test *testing.T) {
     }
 }
 
+func TestCastSpellBlast(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    enemySpell := spellbook.Spell{Name: "Earthquake", Magic: data.NatureMagic, CastCost: 200}
+    const progress = 75
+    for _, scenario := range []struct {
+        name string
+        mana int
+        wantSuccess bool
+    }{
+        {"enough mana", progress + 25, true},
+        {"exact mana", progress, true},
+        {"insufficient mana", progress - 1, false},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            caster.Mana = scenario.mana
+            enemy.CastingSpell = enemySpell
+            enemy.CastingSpellProgress = progress
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Spell Blast", Magic: data.SorceryMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectTargetSpellBlastUI)
+                if !ok || target.Player != caster || target.Selected == nil {
+                    continue
+                }
+
+                if got := target.Selected(enemy); got != scenario.wantSuccess {
+                    test.Errorf("Spell Blast succeeded = %t, want %t", got, scenario.wantSuccess)
+                }
+                if scenario.wantSuccess {
+                    if enemy.CastingSpell.Valid() || enemy.CastingSpellProgress != 0 {
+                        test.Error("Spell Blast did not clear the enemy's spell and casting progress")
+                    }
+                    if got, want := caster.Mana, scenario.mana - progress; got != want {
+                        test.Errorf("caster mana after Spell Blast = %d, want %d", got, want)
+                    }
+                } else {
+                    if enemy.CastingSpell != enemySpell || enemy.CastingSpellProgress != progress {
+                        test.Error("failed Spell Blast changed the enemy's spell or casting progress")
+                    }
+                    if caster.Mana != scenario.mana {
+                        test.Error("failed Spell Blast spent the caster's mana")
+                    }
+                }
+                return
+            }
+            test.Fatal("Spell Blast did not request a wizard target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Spell Blast"
 "Enchant Road"
 "Wall of Stone"
 "Summoning Circle"
