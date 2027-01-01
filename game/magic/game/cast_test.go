@@ -1156,13 +1156,67 @@ func TestCastEarthLore(test *testing.T) {
     test.Fatal("Earth Lore did not request a map location")
 }
 
+func TestCastCallTheVoid(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{Banner: data.BannerBlue}, false)
+    enemy := model.AddPlayer(setup.WizardCustom{Banner: data.BannerRed}, false)
+
+    const x, y = 0, 0
+    const population = 4000
+    arcanus := model.GetMap(data.PlaneArcanus)
+    arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
+    city := citylib.MakeCity("enemy city", x, y, data.RaceBarbarian, nil, arcanus, model, enemy)
+    city.Population = population
+    city.AddBuilding(buildinglib.BuildingGranary)
+    enemy.AddCity(city)
+    garrison := enemy.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider()))
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Call the Void", Magic: data.ChaosMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEnemyCity {
+            continue
+        }
+
+        // Damage and corruption are rolled independently and can miss on any one cast.
+        const attempts = 64
+        animator := &NoCastAnimator{}
+        for range attempts {
+            target.SelectedFunc(animator, model, x, y)
+            if city.Population < population &&
+               !city.Buildings.Contains(buildinglib.BuildingGranary) &&
+               enemy.FindStackByUnit(garrison) == nil && arcanus.HasCorruption(x, y) {
+                if city.Population < 1000 {
+                    test.Errorf("Call the Void left %d people, want at least one citizen", city.Population)
+                }
+                return
+            }
+        }
+        test.Fatalf("Call the Void did not cause all expected effects after %d attempts: population=%d, granary remains=%t, garrison remains=%t, corrupted=%t",
+            attempts, city.Population, city.Buildings.Contains(buildinglib.BuildingGranary), enemy.FindStackByUnit(garrison) != nil, arcanus.HasCorruption(x, y))
+    }
+    test.Fatal("Call the Void did not request an enemy city target")
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Call the Void"
 "Change Terrain"
 "Cruel Unminding"
 "Drain Power"
