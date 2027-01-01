@@ -62,7 +62,6 @@ type CastAnimator interface {
     DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment)
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
-    DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
     ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding building.Building, name string)
     PlaySound(sound int)
@@ -897,7 +896,13 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected})
         case "Warp Node":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
-                animator.DoCastWarpNode(tileX, tileY, player, spell.Sound)
+                doCastWarpNode(animator, tileX, tileY, player, spell.Sound)
+
+                node := model.CurrentMap().GetMagicNode(tileX, tileY)
+                if node != nil {
+                    node.Warped = true
+                    node.WarpedOwner = player
+                }
             }
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeEnemyMeldedNode, SelectedFunc: selected})
         case "Disenchant Area":
@@ -2620,16 +2625,9 @@ func (model *GameModel) doCastDrainPower(player *playerlib.Player, spell spellbo
     eventGroup.AddEvent(event)
 }
 
-func (game *Game) doCastWarpNode(yield coroutine.YieldFunc, tileX int, tileY int, caster *playerlib.Player, soundIndex int) {
+func doCastWarpNode(animator CastAnimator, tileX int, tileY int, caster *playerlib.Player, soundIndex int) {
     update := func (x int, y int, frame int) {}
-
-    game.doCastOnMap(yield, tileX, tileY, 13, soundIndex, update)
-
-    node := game.Model.CurrentMap().GetMagicNode(tileX, tileY)
-    if node != nil {
-        node.Warped = true
-        node.WarpedOwner = caster
-    }
+    animator.DoCastOnMap(tileX, tileY, 13, soundIndex, update)
 }
 
 type GlobalEnchantmentFonts struct {
