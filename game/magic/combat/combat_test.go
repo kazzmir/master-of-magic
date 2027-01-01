@@ -754,6 +754,56 @@ func TestBlur(test *testing.T) {
     }
 }
 
+func TestWarpReality(test *testing.T) {
+    model := &CombatModel{AttackingArmy: &Army{}, DefendingArmy: &Army{}}
+    makeUnit := func(base units.Unit, team Team) *ArmyUnit {
+        unit := units.MakeOverworldUnitFromUnit(base, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+        return &ArmyUnit{Unit: unit, Team: team, Model: model}
+    }
+    target := makeUnit(units.BarbarianSpearmen, TeamDefender)
+    slingers := makeUnit(units.Slingers, TeamAttacker)
+    if got := slingers.getRangedToHit(target, 9); got != 10 {
+        test.Errorf("long-distance To Hit without Warp Reality = %d, want 10", got)
+    }
+    model.DefendingArmy.AddEnchantment(data.CombatEnchantmentWarpReality)
+
+    channeled := makeUnit(units.BarbarianSpearmen, TeamAttacker)
+    channeled.Unit.AddEnchantment(data.UnitEnchantmentChaosChannelsDemonSkin)
+    immune := units.BarbarianSpearmen
+    immune.Abilities = []data.Ability{data.MakeAbility(data.AbilityMagicImmunity)}
+
+    for _, check := range []struct {
+        name string
+        unit *ArmyUnit
+        penalty int
+    }{
+        {"caster's normal unit", makeUnit(units.BarbarianSpearmen, TeamDefender), 20},
+        {"opposing normal unit", slingers, 20},
+        {"hero", makeUnit(units.HeroRakir, TeamAttacker), 20},
+        {"non-Chaos fantastic unit", makeUnit(units.Sprites, TeamAttacker), 20},
+        {"magic-immune unit", makeUnit(immune, TeamAttacker), 20},
+        {"Chaos fantastic unit", makeUnit(units.FireGiant, TeamAttacker), 0},
+        {"Chaos-channeled unit", channeled, 0},
+    } {
+        test.Run(check.name, func(test *testing.T) {
+            want := max(0, check.unit.Unit.GetToHitMelee() - check.penalty)
+            if got := check.unit.GetToHitMelee(target); got != want {
+                test.Errorf("To Hit = %d, want %d", got, want)
+            }
+            if got := check.unit.GetCounterAttackToHit(target); got != want {
+                test.Errorf("counterattack To Hit = %d, want %d", got, want)
+            }
+            if got := check.unit.getRangedToHit(target, 1); got != want {
+                test.Errorf("ranged To Hit = %d, want %d", got, want)
+            }
+        })
+    }
+
+    if got := slingers.getRangedToHit(target, 9); got != 0 {
+        test.Errorf("long-distance To Hit with Warp Reality = %d, want 0", got)
+    }
+}
+
 func TestRangedAttack(test *testing.T){
     defendingArmy := &Army{
         Player: playerlib.MakePlayer(setup.WizardCustom{}, false, 1, 1, map[herolib.HeroType]string{}, &playerlib.NoGlobalEnchantments{}),

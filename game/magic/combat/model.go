@@ -1107,15 +1107,16 @@ func (unit *ArmyUnit) GetToHitMelee(defender *ArmyUnit) int {
         modifier -= 10
     }
 
-    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentWarpReality, TeamEither) {
-        // all non chaos fantastic units get -10 to hit
-        isChaos := unit.Unit.GetRace() == data.RaceFantastic && unit.GetRealm() == data.ChaosMagic
-        if !isChaos {
-            modifier -= 10
-        }
-    }
+    return max(0, unit.Unit.GetToHitMelee() + modifier - unit.warpRealityPenalty())
+}
 
-    return max(0, unit.Unit.GetToHitMelee() + modifier)
+func (unit *ArmyUnit) warpRealityPenalty() int {
+    // Chaos fantastic units, including Chaos-channeled units, are exempt.
+    if unit.Model.IsEnchantmentActive(data.CombatEnchantmentWarpReality, TeamEither) &&
+        (unit.GetRace() != data.RaceFantastic || unit.GetRealm() != data.ChaosMagic) {
+        return 20
+    }
+    return 0
 }
 
 type UnitResistance interface {
@@ -1961,14 +1962,12 @@ func (unit *ArmyUnit) SetRangedAttacks(attacks int) {
     unit.RangedAttacks = attacks
 }
 
-// given the distance to the target in tiles, return the amount of range damage done
-func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) int {
-
+func (unit *ArmyUnit) getRangedToHit(defender *ArmyUnit, tileDistance int) int {
     toHit := unit.GetToHitMelee(defender)
 
     // FIXME: if the unit has Holy Weapon and this is a magic ranged attack then the +10% to-hit should not apply
 
-    // magical attacks don't suffer a to-hit penalty
+    // Magical ranged attacks don't suffer distance penalties.
     if unit.Unit.GetRangedAttackDamageType() != units.DamageRangedMagical {
 
         if unit.HasAbility(data.AbilityLongRange) {
@@ -1981,13 +1980,18 @@ func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) i
             } else if tileDistance >= 6 && tileDistance <= 8 {
                 toHit -= 20
             } else if tileDistance > 8 {
-                toHit = 10
+                // The long-distance minimum must not undo Warp Reality's penalty.
+                toHit = max(toHit - 30, 10 - unit.warpRealityPenalty())
             }
         }
-
     }
 
-    damage := ComputeRoll(unit.GetRangedAttackPower(), toHit)
+    return max(0, toHit)
+}
+
+// given the distance to the target in tiles, return the amount of range damage done
+func (unit *ArmyUnit) ComputeRangeDamage(defender *ArmyUnit, tileDistance int) int {
+    damage := ComputeRoll(unit.GetRangedAttackPower(), unit.getRangedToHit(defender, tileDistance))
     damage = unit.Model.applyBlur(unit, defender, damage, ComputeRoll)
     return defender.ReduceInvulnerability(damage)
 }
