@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+    "github.com/kazzmir/master-of-magic/game/magic/artifact"
     "github.com/kazzmir/master-of-magic/game/magic/combat"
     "github.com/kazzmir/master-of-magic/game/magic/data"
     "github.com/kazzmir/master-of-magic/game/magic/maplib"
@@ -2049,9 +2050,46 @@ func TestCastFloatingIsland(test *testing.T) {
     test.Fatal("Floating Island did not request an empty water target")
 }
 
+func TestCastCreateArtifactAndEnchantItem(test *testing.T) {
+    for _, name := range []string{"Create Artifact", "Enchant Item"} {
+        test.Run(name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{}, false)
+            item := &artifact.Artifact{Name: "Test Artifact"}
+            caster.CreateArtifact = item
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: name, Magic: data.ArcaneMagic}, &eventGroup)
+
+            if got := len(eventGroup.Events); got != 2 {
+                test.Fatalf("casting %s produced %d events, want a summon event followed by a vault event", name, got)
+            }
+            if summon, ok := eventGroup.Events[0].(*GameEventSummonArtifact); !ok || summon.Player != caster {
+                test.Error("first event was not a summon artifact event for the caster")
+            }
+            if vault, ok := eventGroup.Events[1].(*GameEventVault); !ok || vault.Player != caster || vault.CreatedArtifact != item {
+                test.Error("second event did not deliver the crafted artifact to the caster's vault")
+            }
+            if caster.CreateArtifact != nil {
+                test.Error("casting did not clear the pending artifact")
+            }
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
-"Create Artifact", "Enchant Item"
 */
