@@ -3220,6 +3220,84 @@ func TestRemoteRaiseDead(test *testing.T) {
     }
 }
 
+func TestCombatSummonsRequireClearTiles(test *testing.T) {
+    defender := &Army{Player: makeTestCombatPlayer(true)}
+    model := &CombatModel{
+        DefendingArmy: defender,
+        AttackingArmy: &Army{Player: makeTestCombatPlayer(false)},
+        Zone: ZoneType{City: &citylib.City{}},
+        Events: make(chan CombatEvent, 1),
+        Tiles: make([][]Tile, 20),
+    }
+    for y := range model.Tiles {
+        model.Tiles[y] = make([]Tile, 20)
+    }
+
+    const y = 10
+    model.Tiles[y][1].Unit = &ArmyUnit{}
+    model.Tiles[y][2].Wall = set.NewSet(WallKindEast)
+    model.Tiles[y][3].Wall = set.NewSet(WallKindEast, WallKindSouth)
+    model.Tiles[y][4].Wall = set.NewSet(WallKindEast)
+    model.Tiles[y][4].WallDestroyed = true
+    model.Tiles[y][5].Fire = set.NewSet(FireSideEast)
+    model.Tiles[y][6].Darkness = set.NewSet(DarknessSideEast)
+    model.Tiles[y][7].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
+    model.Tiles[y][8].ExtraObject = TileTop{Lbx: "cmbtcity.lbx", Index: 2}
+    model.MagicVortexes = []*MagicVortex{{X: 9, Y: y}}
+
+    spell := spellbook.Spell{Name: "Fire Elemental", Magic: data.ChaosMagic}
+    model.InvokeSpell(nil, defender, nil, spell, func(bool) {
+        test.Error("summoning consumed a cast before a tile was selected")
+    })
+    var target *CombatEventSelectTile
+    select {
+        case event := <-model.Events:
+            target, _ = event.(*CombatEventSelectTile)
+        default:
+    }
+    if target == nil {
+        test.Fatal("summoning did not request a tile")
+    }
+
+    for _, check := range []struct {
+        name string
+        x, y int
+        allowed bool
+    }{
+        {"clear", 0, y, true},
+        {"occupied", 1, y, false},
+        {"wall", 2, y, false},
+        {"tower", 3, y, false},
+        {"destroyed wall", 4, y, true},
+        {"Wall of Fire", 5, y, false},
+        {"Wall of Darkness", 6, y, false},
+        {"terrain object", 7, y, false},
+        {"building", 8, y, false},
+        {"Magic Vortex", 9, y, false},
+        {"town center", TownCenterX, TownCenterY, false},
+        {"opposing side", 0, 17, false},
+        {"outside map", -1, y, false},
+    } {
+        if allowed := target.CanTarget(check.x, check.y); allowed != check.allowed {
+            test.Errorf("summoning target %s: allowed = %t, want %t", check.name, allowed, check.allowed)
+        }
+    }
+
+    // Automatic placements must fail if the only tiles available contain obstructions.
+    for y := range model.Tiles {
+        for x := range model.Tiles[y] {
+            model.Tiles[y][x].ExtraObject = TileTop{Lbx: "cmbgrass.lbx", Index: 48}
+        }
+    }
+    if _, _, err := model.FindEmptyTile(MapSideMiddle); err == nil {
+        test.Error("automatic placement found a tile on a fully obstructed battlefield")
+    }
+    model.Tiles[0][0].ExtraObject = TileTop{}
+    if x, y, err := model.FindEmptyTile(MapSideMiddle); err != nil || x != 0 || y != 0 {
+        test.Errorf("automatic placement = (%d, %d), %v; want the only clear tile (0, 0)", x, y, err)
+    }
+}
+
 func TestRecallHeroAtSummoningCircle(test *testing.T) {
     caster := makeTestCombatPlayer(true)
     caster.Wizard.Banner = data.BannerBlue

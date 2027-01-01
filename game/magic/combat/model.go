@@ -3369,10 +3369,31 @@ func (model *CombatModel) IsOnSide(x int, y int, side MapSide) bool {
     return true
 }
 
-func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
+// Summons need a clear tile, even when the unit could move through the obstruction.
+func (model *CombatModel) canPlaceSummonedUnit(x int, y int) bool {
+    if !model.IsLegalLocation(x, y) {
+        return false
+    }
 
-    middleX := len(model.Tiles[0]) / 2
-    middleY := len(model.Tiles) / 2
+    tile := &model.Tiles[y][x]
+    if tile.Unit != nil || model.ContainsWall(x, y) || model.ContainsMagicVortex(x, y) {
+        return false
+    }
+    if (tile.Fire != nil && !tile.Fire.IsEmpty()) || (tile.Darkness != nil && !tile.Darkness.IsEmpty()) {
+        return false
+    }
+
+    extra := tile.ExtraObject
+    return extra.Drawer == nil && (extra.Lbx == "" || extra.Index < 0)
+}
+
+func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
+    if model.MaxWidth() == 0 {
+        return -1, -1, fmt.Errorf("unable to find a free tile")
+    }
+
+    middleX := model.MaxWidth() / 2
+    middleY := model.MaxHeight() / 2
 
     switch side {
         case MapSideMiddle: // already set
@@ -3385,12 +3406,11 @@ func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
     }
 
     distance := 3
-    tries := 0
-    for tries < 100 {
+    for range 100 {
         x := middleX + rand.N(distance) - distance/2
         y := middleY + rand.N(distance) - distance/2
 
-        if x >= 0 && x < len(model.Tiles[0]) && y >= 0 && y < len(model.Tiles) && model.GetUnit(x, y) == nil {
+        if model.canPlaceSummonedUnit(x, y) {
             return x, y, nil
         }
 
@@ -3400,6 +3420,14 @@ func (model *CombatModel) FindEmptyTile(side MapSide) (int, int, error) {
         }
     }
 
+    // A crowded battlefield can still have a legal tile that the random search missed.
+    for y := range model.Tiles {
+        for x := range model.Tiles[y] {
+            if model.canPlaceSummonedUnit(x, y) {
+                return x, y, nil
+            }
+        }
+    }
     return -1, -1, fmt.Errorf("unable to find a free tile")
 }
 
@@ -6558,11 +6586,13 @@ func (model *CombatModel) DoSummoningSpell(spellSystem SpellSystem, army *Army, 
     side := model.GetSideForPlayer(army.Player)
 
     allowed := func (x int, y int) bool {
-        return model.GetUnit(x, y) == nil && model.IsOnSide(x, y, side)
+        return model.IsOnSide(x, y, side) && model.canPlaceSummonedUnit(x, y)
     }
 
-    // FIXME: pass in a canTarget function that only allows summoning on an empty tile on the casting wizards side of the battlefield
     model.DoTargetTileSpell(army, spell, allowed, func (x int, y int){
+        if !allowed(x, y) {
+            return
+        }
         model.AddProjectile(spellSystem.CreateSummoningCircle(x, y))
         model.RemoteSummoningCircle(x, y)
         // FIXME: there should be a delay between the summoning circle appearing and when the unit appears
