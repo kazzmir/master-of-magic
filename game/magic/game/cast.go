@@ -550,7 +550,8 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     animator.DoCastOnMap(tileX, tileY, 14, spell.Sound, func (x int, y int, animationFrame int) {})
 
                     for _, unit := range stack.Units() {
-                        if rand.N(10) + 1 > combat.GetResistanceFor(unit, data.DeathMagic) - 1 {
+                        applyBlackWind(unit, func() int { return rand.N(10) + 1 })
+                        if unit.GetHealth() <= 0 {
                             owner.RemoveUnit(unit)
                         }
                     }

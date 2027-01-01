@@ -682,14 +682,16 @@ func TestCastBlackWind(test *testing.T) {
 
     const x, y = 0, 0
     model.GetMap(data.PlaneArcanus).Map.Terrain[x][y] = terrain.TileGrasslands1.Index(data.PlaneArcanus)
-    addSpearmen := func(resistance int) units.StackUnit {
+    addSpearmen := func(resistance int, abilities ...data.Ability) units.StackUnit {
         spearmen := units.BarbarianSpearmen
         spearmen.Resistance = resistance
+        spearmen.Abilities = abilities
         return enemy.AddUnit(units.MakeOverworldUnitFromUnit(spearmen, x, y, data.PlaneArcanus, enemy.Wizard.Banner, enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider()))
     }
 
-    // Black Wind rolls 1–10 against resistance minus 1, so neither outcome depends on the roll.
-    vulnerable := addSpearmen(1)
+    // Black Wind rolls 1–10 against resistance minus 1 and ignores immunities.
+    vulnerable := addSpearmen(1, data.MakeAbility(data.AbilityDeathImmunity))
+    magicImmune := addSpearmen(1, data.MakeAbility(data.AbilityMagicImmunity))
     resistant := addSpearmen(11)
 
     var eventGroup EventGroup
@@ -703,10 +705,13 @@ func TestCastBlackWind(test *testing.T) {
 
         target.SelectedFunc(&NoCastAnimator{}, model, x, y)
         if enemy.FindStackByUnit(vulnerable) != nil {
-            test.Error("Black Wind did not remove the vulnerable unit")
+            test.Error("Black Wind did not remove the low-resistance unit with Death Immunity")
         }
-        if enemy.FindStackByUnit(resistant) == nil {
-            test.Error("Black Wind removed the resistant unit")
+        if enemy.FindStackByUnit(magicImmune) != nil {
+            test.Error("Black Wind did not remove the low-resistance unit with Magic Immunity")
+        }
+        if enemy.FindStackByUnit(resistant) == nil || resistant.GetHealth() != resistant.GetMaxHealth() {
+            test.Error("Black Wind damaged or removed the resistant unit")
         }
         return
     }

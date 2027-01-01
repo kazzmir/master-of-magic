@@ -53,3 +53,20 @@ func (wrapper *UnitDamageWrapper) GetLeadUnitHealth() int {
     }
     return remaining
 }
+
+// Black Wind kills each figure that fails its own resistance roll, regardless of immunities.
+func applyBlackWind(unit units.StackUnit, rollD10 func() int) {
+    wrapped := UnitDamageWrapper{StackUnit: unit}
+    resistance := unit.GetResistance() - 1
+    damage := 0
+    for figure := range wrapped.Figures() {
+        if rollD10() > resistance {
+            if figure == 0 {
+                damage += wrapped.GetLeadUnitHealth()
+            } else {
+                damage += unit.GetFullHitPoints()
+            }
+        }
+    }
+    unit.AdjustHealth(-damage)
+}
