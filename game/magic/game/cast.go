@@ -841,7 +841,29 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
         case "Spell Blast":
             model.doCastSpellBlast(player, eventGroup)
         case "Enchant Road":
-            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: doCastEnchantRoad})
+            doCast := func (animator CastAnimator, model *GameModel, tileX int, tileY int) {
+                doCastEnchantRoad(animator, model, tileX, tileY)
+
+                useMap := model.CurrentMap()
+
+                // all roads in a 5x5 square around the target tile should become enchanted
+                for dx := -2; dx <= 2; dx++ {
+                    for dy := -2; dy <= 2; dy++ {
+                        cx := useMap.WrapX(tileX + dx)
+                        cy := tileY + dy
+                        if cy < 0 || cy >= useMap.Height() {
+                            continue
+                        }
+
+                        if useMap.ContainsRoad(cx, cy) {
+                            useMap.SetRoad(cx, cy, true)
+                        }
+                    }
+                }
+            }
+
+            eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeAny, SelectedFunc: doCast})
+
         case "Corruption":
             selected := func (animator CastAnimator, model *GameModel, tileX int, tileY int){
                 chosenCity, _ := model.FindCity(tileX, tileY, model.Plane)
@@ -2451,23 +2473,6 @@ func doCastEnchantRoad(animator CastAnimator, model *GameModel, tileX int, tileY
     update := func (x int, y int, frame int) {}
 
     animator.DoCastOnMap(tileX, tileY, 46, 86, update)
-
-    useMap := model.CurrentMap()
-
-    // all roads in a 5x5 square around the target tile should become enchanted
-    for dx := -2; dx <= 2; dx++ {
-        for dy := -2; dy <= 2; dy++ {
-            cx := useMap.WrapX(tileX + dx)
-            cy := tileY + dy
-            if cy < 0 || cy >= useMap.Height() {
-                continue
-            }
-
-            if useMap.ContainsRoad(cx, cy) {
-                useMap.SetRoad(cx, cy, true)
-            }
-        }
-    }
 }
 
 func (game *Game) doCastEarthLore(yield coroutine.YieldFunc, tileX int, tileY int, player *playerlib.Player, soundIndex int) {
