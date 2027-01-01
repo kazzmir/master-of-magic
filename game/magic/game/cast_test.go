@@ -1777,13 +1777,65 @@ func TestCastEnchantRoad(test *testing.T) {
     test.Fatal("Enchant Road did not request a map location")
 }
 
+func TestCastWallOfStone(test *testing.T) {
+    for _, scenario := range []struct {
+        name string
+        producing, wantProduction buildinglib.Building
+    }{
+        {"replaces wall construction", buildinglib.BuildingCityWalls, buildinglib.BuildingTradeGoods},
+        {"keeps other construction", buildinglib.BuildingGranary, buildinglib.BuildingGranary},
+    } {
+        test.Run(scenario.name, func(test *testing.T) {
+            model := MakeGameModel(
+                terrain.MakeFakeTerrainData(),
+                setup.NewGameSettings{LandSize: -1},
+                nil, // game settings
+                data.PlaneArcanus,
+                make(chan GameEvent, 10),
+                make(map[int]map[herolib.HeroType]string),
+                spellbook.Spells{},
+                nil, // artifact pool
+                nil, // building infos
+                nil, // data provider
+            )
+            caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+            const x, y = 0, 0
+            arcanus := model.CurrentMap()
+            arcanus.Map.Terrain[x][y] = terrain.TileGrasslands1.Index(arcanus.Plane)
+            city := citylib.MakeCity("test city", x, y, data.RaceBarbarian, nil, arcanus, model, caster)
+            city.ProducingBuilding = scenario.producing
+            caster.AddCity(city)
+
+            var eventGroup EventGroup
+            model.doCastSpell(caster, spellbook.Spell{Name: "Wall of Stone", Magic: data.NatureMagic}, &eventGroup)
+
+            for _, event := range eventGroup.Events {
+                target, ok := event.(*GameEventSelectLocationForSpell)
+                if !ok || target.LocationType != LocationTypeFriendlyCity {
+                    continue
+                }
+
+                target.SelectedFunc(&NoCastAnimator{}, model, x, y)
+                if !city.Buildings.Contains(buildinglib.BuildingCityWalls) {
+                    test.Error("Wall of Stone did not add city walls to the selected city")
+                }
+                if got := city.ProducingBuilding; got != scenario.wantProduction {
+                    test.Errorf("city production after Wall of Stone = %v, want %v", got, scenario.wantProduction)
+                }
+                return
+            }
+            test.Fatal("Wall of Stone did not request a friendly city target")
+        })
+    }
+}
+
 /* TODO: need tests for these spells
 "Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
 "Create Artifact", "Enchant Item"
-"Wall of Stone"
 "Summoning Circle"
 "Move Fortress"
 "Word of Recall"
