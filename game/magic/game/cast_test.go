@@ -1256,12 +1256,15 @@ func TestCastChangeTerrain(test *testing.T) {
     }
 }
 
-type transmuteCastAnimator struct {
+type mapFramesCastAnimator struct {
     NoCastAnimator
+    frames int
 }
 
-func (*transmuteCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction) {
-    update(tileX, tileY, 6)
+func (animator *mapFramesCastAnimator) DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction) {
+    for frame := range animator.frames {
+        update(tileX, tileY, frame)
+    }
 }
 
 func TestCastTransmute(test *testing.T) {
@@ -1299,7 +1302,7 @@ func TestCastTransmute(test *testing.T) {
                 animator CastAnimator
             }{
                 {"no animation", &NoCastAnimator{}},
-                {"animation callback", &transmuteCastAnimator{}},
+                {"animation callback", &mapFramesCastAnimator{frames: 7}},
             } {
                 test.Run(mode.name, func(test *testing.T) {
                     myrror.SetBonus(x, y, scenario.from)
@@ -1998,8 +2001,56 @@ func TestCastWordOfRecall(test *testing.T) {
     }
 }
 
+func TestCastFloatingIsland(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneMyrror,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+
+    const x, y = 1, 0
+    for _, plane := range []data.Plane{data.PlaneArcanus, data.PlaneMyrror} {
+        model.GetMap(plane).Map = terrain.MakeMap(1, 2)
+    }
+    model.CurrentMap().Map.Terrain[x][y] = terrain.TileOcean.Index(data.PlaneMyrror)
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+    caster.GetFog(data.PlaneMyrror)[x][y] = data.FogTypeExplored
+
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spellbook.Spell{Name: "Floating Island", Magic: data.SorceryMagic}, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        target, ok := event.(*GameEventSelectLocationForSpell)
+        if !ok || target.LocationType != LocationTypeEmptyWater {
+            continue
+        }
+
+        // The island is created by the map animation's frame callback.
+        target.SelectedFunc(&mapFramesCastAnimator{frames: 7}, model, x, y)
+        stack := caster.FindStack(x, y, data.PlaneMyrror)
+        if stack == nil || stack.Size() != 1 {
+            test.Fatal("Floating Island did not create a one-unit stack at the targeted water tile")
+        }
+        raw := stack.Units()[0].GetRawUnit()
+        if !raw.Equals(units.FloatingIsland) {
+            test.Errorf("Floating Island summoned %s, want Floating Island", raw.Name)
+        }
+        if !caster.IsVisible(x, y, data.PlaneMyrror) {
+            test.Error("the summoned Floating Island did not reveal its tile")
+        }
+        return
+    }
+    test.Fatal("Floating Island did not request an empty water target")
+}
+
 /* TODO: need tests for these spells
-"Floating Island"
 "Spell Ward"
 "Spell of Mastery"
 "Spell of Return"
