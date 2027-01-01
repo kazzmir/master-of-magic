@@ -62,7 +62,6 @@ type CastAnimator interface {
     DoAddCityEnchantment(city *citylib.City, player *playerlib.Player, spell spellbook.Spell, enchantment data.CityEnchantment)
     DoCastOnMap(tileX int, tileY int, animationIndex int, soundIndex int, update UpdateMapFunction)
     ShowCityEarthquake(city *citylib.City, player *playerlib.Player, destroyed *set.Set[building.Building])
-    DoCastCorruption(tileX int, tileY int)
     DoCastWarpNode(tileX int, tileY int, player *playerlib.Player, sound int)
     DoDisenchantArea(player *playerlib.Player, spell spellbook.Spell, disenchantTrue bool, tileX int, tileY int)
     ShowCastNewBuilding(city *citylib.City, player *playerlib.Player, newBuilding building.Building, name string)
@@ -874,7 +873,25 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     model.ShowFizzleSpell(spell, player)
                     return
                 }
-                animator.DoCastCorruption(tileX, tileY)
+
+                var applyOnce sync.Once
+
+                apply := func() {
+                    applyOnce.Do(func() {
+                        mapObject := model.CurrentMap()
+                        if tileX >= 0 || tileY < mapObject.Map.Rows() {
+                            tileX = mapObject.WrapX(tileX)
+                            mapObject.SetCorruption(tileX, tileY)
+                        }
+                    })
+                }
+
+                defer func() {
+                    apply()
+                    model.RefreshUI()
+                }()
+
+                doCastCorruption(animator, tileX, tileY, apply)
             }
 
             eventGroup.AddEvent(&GameEventSelectLocationForSpell{Spell: spell, Player: player, LocationType: LocationTypeLand, SelectedFunc: selected})
@@ -2490,19 +2507,6 @@ func doCastChangeTerrain(animator CastAnimator, tileX int, tileY int, apply func
     animator.DoCastOnMap(tileX, tileY, 8, 28, update)
 }
 
-/*
-func (game *Game) doCastChangeTerrain(yield coroutine.YieldFunc, tileX int, tileY int, apply func()) {
-    update := func (x int, y int, frame int) {
-        if frame == 7 {
-            apply()
-        }
-    }
-
-    game.doCastOnMap(yield, tileX, tileY, 8, 28, update)
-    game.RefreshUI()
-}
-*/
-
 func doCastTransmute(animator CastAnimator, model *GameModel, tileX int, tileY int) {
     var run sync.Once
 
@@ -2542,19 +2546,14 @@ func doCastRaiseVolcano(animator CastAnimator, tileX int, tileY int, player *pla
     animator.DoCastOnMap(tileX, tileY, 11, 98, update)
 }
 
-func (game *Game) doCastCorruption(yield coroutine.YieldFunc, tileX int, tileY int) {
+func doCastCorruption(animator CastAnimator, tileX int, tileY int, apply func()) {
     update := func (x int, y int, frame int) {
         if frame == 6 {
-            mapObject := game.Model.CurrentMap()
-            if y >= 0 || y < mapObject.Map.Rows() {
-                x = mapObject.WrapX(x)
-                mapObject.SetCorruption(x, y)
-            }
+            apply()
         }
     }
 
-    game.doCastOnMap(yield, tileX, tileY, 7, 103, update)
-    game.RefreshUI()
+    animator.DoCastOnMap(tileX, tileY, 7, 103, update)
 }
 
 func (model *GameModel) doCastSpellBlast(player *playerlib.Player, eventGroup *EventGroup) {
