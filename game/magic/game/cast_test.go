@@ -2088,8 +2088,38 @@ func TestCastCreateArtifactAndEnchantItem(test *testing.T) {
     }
 }
 
+func TestCastSpellOfMastery(test *testing.T) {
+    model := MakeGameModel(
+        terrain.MakeFakeTerrainData(),
+        setup.NewGameSettings{LandSize: -1},
+        nil, // game settings
+        data.PlaneArcanus,
+        make(chan GameEvent, 10),
+        make(map[int]map[herolib.HeroType]string),
+        spellbook.Spells{},
+        nil, // artifact pool
+        nil, // building infos
+        nil, // data provider
+    )
+    caster := model.AddPlayer(setup.WizardCustom{}, false)
+
+    spell := spellbook.SpellOfMastery
+    spell.Magic = data.ArcaneMagic
+    var eventGroup EventGroup
+    model.doCastSpell(caster, spell, &eventGroup)
+
+    for _, event := range eventGroup.Events {
+        if completion, ok := event.(*GameEventSpellOfMasteryComplete); ok {
+            if completion.Player != caster {
+                test.Error("Spell of Mastery completion event did not identify the caster")
+            }
+            return
+        }
+    }
+    test.Fatal("casting Spell of Mastery did not produce a completion event")
+}
+
 /* TODO: need tests for these spells
 "Spell Ward"
-"Spell of Mastery"
 "Spell of Return"
 */
