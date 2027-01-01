@@ -3608,14 +3608,17 @@ func (model *GameModel) DoCombat(combatHandler CombatHandler, attacker *playerli
 
     combatModel := combat.MakeCombatModel(model.allSpells, defendingArmy, attackingArmy, landscape, defenderStack.Plane(), zone, model.GetInfluenceMagic(attackerStack.X(), attackerStack.Y(), attackerStack.Plane()), attackerStack.X(), attackerStack.Y(), events, nil)
 
+    hasHeavenlyLight := false
+
     if zone.City != nil && zone.City.HasEnchantment(data.CityEnchantmentHeavenlyLight) {
         combatModel.AddGlobalEnchantment(data.CombatEnchantmentTrueLight)
+        hasHeavenlyLight = true
     }
     if zone.City != nil && zone.City.HasEnchantment(data.CityEnchantmentCloudOfShadow) {
         combatModel.AddGlobalEnchantment(data.CombatEnchantmentDarkness)
     } else {
         for _, enchantments := range model.GetAllGlobalEnchantments() {
-            if enchantments.Contains(data.EnchantmentEternalNight) {
+            if !hasHeavenlyLight && enchantments.Contains(data.EnchantmentEternalNight) {
                 combatModel.AddGlobalEnchantment(data.CombatEnchantmentDarkness)
                 break
             }
