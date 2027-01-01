@@ -1044,6 +1044,9 @@ func TestCastEarthquake(test *testing.T) {
     city.AddBuilding(buildinglib.BuildingParthenon)
     enemy.AddCity(city)
 
+    garrison := enemy.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, data.PlaneArcanus, enemy.GetBanner(), enemy.MakeExperienceInfo(), enemy.MakeUnitEnchantmentProvider()))
+    casterUnit := caster.AddUnit(units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, x, y, data.PlaneArcanus, caster.GetBanner(), caster.MakeExperienceInfo(), caster.MakeUnitEnchantmentProvider()))
+
     var eventGroup EventGroup
     model.doCastSpell(caster, spellbook.Spell{Name: "Earthquake", Magic: data.NatureMagic}, &eventGroup)
 
@@ -1053,17 +1056,19 @@ func TestCastEarthquake(test *testing.T) {
             continue
         }
 
-        // A building has a 15% chance to collapse per quake. Allow enough
-        // attempts that a working spell is exceedingly unlikely to miss every time.
+        // Buildings collapse at 15% and ground units die at 25% per quake.
         const attempts = 256
         animator := &NoCastAnimator{}
         for range attempts {
             target.SelectedFunc(animator, model, x, y)
-            if !city.Buildings.Contains(buildinglib.BuildingParthenon) {
+            if caster.FindStackByUnit(casterUnit) == nil {
+                test.Fatal("Earthquake killed a unit belonging to the caster instead of the city owner")
+            }
+            if !city.Buildings.Contains(buildinglib.BuildingParthenon) && enemy.FindStackByUnit(garrison) == nil {
                 return
             }
         }
-        test.Fatalf("Earthquake did not destroy the enemy city's Parthenon after %d attempts with a no-op animator", attempts)
+        test.Fatalf("Earthquake did not destroy both the Parthenon and the enemy garrison after %d attempts", attempts)
     }
     test.Fatal("Earthquake did not request an enemy city target")
 }

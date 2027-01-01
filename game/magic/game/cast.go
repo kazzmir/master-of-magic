@@ -671,7 +671,7 @@ func (model *GameModel) doCastSpell(player *playerlib.Player, spell spellbook.Sp
                     // destroyed, and then the updated buildings would be that set
 
                     clonedCity := city.Clone()
-                    _, _, buildings := model.DoEarthquake(city, player)
+                    _, _, buildings := model.DoEarthquake(city, owner)
                     destroyed := set.NewSet(buildings...)
 
                     animator.ShowCityEarthquake(clonedCity, owner, destroyed)
