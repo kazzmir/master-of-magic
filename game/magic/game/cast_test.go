@@ -552,7 +552,7 @@ func TestCastPlaneShift(test *testing.T) {
 }
 
 func TestCastSummonHero(test *testing.T) {
-    doTest := func (spellName string, expectChampion bool) {
+    doTest := func (test *testing.T, spellName string, blockChampions bool, expectChampion bool) {
         test.Helper()
 
         gameEvents := make(chan GameEvent, 10)
@@ -577,7 +577,15 @@ func TestCastSummonHero(test *testing.T) {
         }
 
         player := model.AddPlayer(wizardData, false)
-        _ = player
+        if blockChampions {
+            for _, hero := range player.HeroPool {
+                if hero.IsChampion() && hero.HeroType != herolib.HeroTorin {
+                    hero.SetStatus(herolib.StatusDead)
+                }
+            }
+            player.HeroPool[herolib.HeroWarrax].SetStatus(herolib.StatusEmployed)
+            // Torin is still available, but only Incarnation can summon him.
+        }
 
         var eventGroup EventGroup
 
@@ -596,7 +604,7 @@ func TestCastSummonHero(test *testing.T) {
 
                 case *GameEventHireHero:
                     hire := event.(*GameEventHireHero)
-                    if hire.Player == player && hire.Hero != nil {
+                    if hire.Player == player && hire.Hero != nil && hire.Hero.IsChampion() == expectChampion && hire.Cost == 0 {
                         foundHire = true
                     }
             }
@@ -607,8 +615,15 @@ func TestCastSummonHero(test *testing.T) {
         }
     }
 
-    doTest("Summon Hero", false)
-    doTest("Summon Champion", true)
+    test.Run("Summon Hero", func(test *testing.T) {
+        doTest(test, "Summon Hero", false, false)
+    })
+    test.Run("Summon Champion prefers champions", func(test *testing.T) {
+        doTest(test, "Summon Champion", false, true)
+    })
+    test.Run("Summon Champion falls back to a regular hero", func(test *testing.T) {
+        doTest(test, "Summon Champion", true, false)
+    })
 
     testIncarnation := func() {
         test.Helper()

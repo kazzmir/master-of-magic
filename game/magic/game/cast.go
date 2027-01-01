@@ -1889,6 +1889,12 @@ func (model *GameModel) doSummonHero(player *playerlib.Player, champion bool, ev
         }
     }
 
+    if len(choices) == 0 && champion {
+        // With no available champion, offer a regular hero instead.
+        model.doSummonHero(player, false, eventGroup)
+        return
+    }
+
     if len(choices) > 0 {
         hero := choices[rand.N(len(choices))]
 
