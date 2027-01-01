@@ -3218,6 +3218,24 @@ func TestRemoteRaiseDead(test *testing.T) {
     }
 }
 
+func TestWarpLightningBoltOrder(test *testing.T) {
+    overworld := units.MakeOverworldUnitFromUnit(units.BarbarianSpearmen, 0, 0, data.PlaneArcanus, data.BannerRed, &units.NoExperienceInfo{}, &units.NoEnchantments{})
+    unit := &ArmyUnit{Unit: overworld}
+
+    var strengths []int
+    applyWarpLightningDamage(unit, func(strength, chance int) int {
+        strengths = append(strengths, strength)
+        if chance != 30 {
+            test.Errorf("bolt To Hit = %d, want 30", chance)
+        }
+        return 0
+    })
+    want := []int{10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+    if !slices.Equal(strengths, want) {
+        test.Errorf("bolt strengths = %v, want %v", strengths, want)
+    }
+}
+
 func TestDispelInvisibilityUsesSpellCost(test *testing.T) {
     for _, name := range []string{"Invisiblity", "Invisibility"} {
         test.Run(name, func(test *testing.T) {

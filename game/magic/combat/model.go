@@ -8009,15 +8009,19 @@ func (model *CombatModel) CreateLightningBoltProjectileEffect(strength int, dama
     })
 }
 
+func applyWarpLightningDamage(unit UnitDamage, roll func(strength, chance int) int) int {
+    damage := 0
+    // Resolve the strongest bolt first. Each bolt has its own defense rolls.
+    for strength := 10; strength > 0; strength-- {
+        hurt, _ := ApplyDamage(unit, []int{roll(strength, 30)}, units.DamageRangedMagical, DamageSourceSpell, DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
+        damage += hurt
+    }
+    return damage
+}
+
 func (model *CombatModel) CreateWarpLightningProjectileEffect(damageIndicator AddDamageIndicators) func(*ArmyUnit) {
     return model.createRemoteProjectileEffect(func(unit *ArmyUnit) {
-        damage := 0
-        // 10 separate attacks are different than a single 55-point attack due to defense
-        for strength := range 10 {
-            hurt, _ := ApplyDamage(unit, []int{ComputeRoll(strength + 1, 30)}, units.DamageRangedMagical, DamageSourceSpell, DamageModifiers{ArmorPiercing: true, Magic: data.ChaosMagic})
-            damage += hurt
-        }
-
+        damage := applyWarpLightningDamage(unit, ComputeRoll)
         model.RemoteDamage(unit, DamageNormal, damage)
 
         damageIndicator.AddDamageIndicator(unit, damage)
